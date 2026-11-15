@@ -12,7 +12,7 @@ I'm a Full Stack Web Developer who enjoys building practical, reliable web appli
 
 I mainly work with **React, Next.js, Node.js, and MongoDB**, with experience across both frontend and backend development — from responsive UI and reusable components to REST APIs, authentication, databases, and deployment.
 
-I'm currently exploring **system design, backend architecture, and Docker**, while continuing to improve how I build and structure real-world applications.
+I'm currently exploring **system design, backend architecture,AI-powered Development and Docker**, while continuing to improve how I build and structure real-world applications.
 
 Always open to interesting projects, collaborations, and full-stack opportunities.
 
