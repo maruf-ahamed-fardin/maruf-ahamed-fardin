@@ -553,7 +553,7 @@ def about(avatar_src):
              f'<g clip-path="url(#cv)">'
              f'<rect x="0" y="78" width="{W}" height="{H - 78}" fill="url(#vig)"/>'
              f'{dust}'
-             f'<text x="{W // 2}" y="412" text-anchor="middle" class="s" font-style="italic" font-size="180" letter-spacing="-4" fill="{TEXT}" fill-opacity=".028">about</text>'
+             f'<text x="{W // 2}" y="412" text-anchor="middle" class="s" font-style="italic" font-size="180" letter-spacing="-4" fill="{TEXT}" fill-opacity=".028">About</text>'
              f'</g>')
     # header
     body += (f'<path d="M1 77V11A10 10 0 0 1 11 1H{W - 11}A10 10 0 0 1 {W - 1} 11V77Z" fill="{BG2}" fill-opacity=".92"/><rect x="0" y="77" width="{W}" height="1" fill="{LINE}"/>'
