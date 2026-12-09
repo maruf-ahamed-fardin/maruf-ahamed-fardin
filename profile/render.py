@@ -481,30 +481,22 @@ def about(avatar_src):
                 f"H{x + bl:.1f}A{bl} {bl} 0 0 1 {x:.1f} {y + h - bl}V{y + tl}A{tl} {tl} 0 0 1 {x + tl:.1f} {y}Z")
 
     body = card(W, H)
-    # backdrop: space dust, soft nebula fog, and a subtle serif "about" watermark stamp
+    # backdrop: minimal dark canvas, sparse micro-stars, and a whisper-quiet serif "about" watermark
     rnd = random.Random(42)
     dust = "".join(
-        f'<circle cx="{rnd.uniform(24, W - 24):.0f}" cy="{rnd.uniform(92, H - 64):.0f}" '
-        f'r="{rnd.choice([.8, 1, 1.3, 1.8, 2.2]):.1f}" '
-        f'fill="{rnd.choice(["#fff", "#fff", TANG, BUTTER, SAGE, BLUSH, COOL])}" '
-        f'opacity="{rnd.uniform(.15, .55):.2f}" class="breathe" '
-        f'style="animation-delay:{-rnd.uniform(0, 2.4):.1f}s;animation-duration:{rnd.uniform(2, 5):.1f}s"/>'
-        for _ in range(75)
+        f'<circle cx="{rnd.uniform(28, W - 28):.0f}" cy="{rnd.uniform(96, H - 68):.0f}" '
+        f'r="{rnd.choice([.7, .9, 1.1]):.1f}" fill="{TEXT}" '
+        f'opacity="{rnd.uniform(.07, .20):.2f}" class="breathe" '
+        f'style="animation-delay:{-rnd.uniform(0, 3):.1f}s;animation-duration:{rnd.uniform(3.5, 6.5):.1f}s"/>'
+        for _ in range(32)
     )
     body += (f'<defs><clipPath id="cv"><rect x="1" y="1" width="{W - 2}" height="{H - 2}" rx="10"/></clipPath>'
-             f'<radialGradient id="fog" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#fff" stop-opacity=".07"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>'
-             f'<radialGradient id="lw"><stop offset="0" stop-color="{TANG}" stop-opacity=".16"/><stop offset="1" stop-color="{TANG}" stop-opacity="0"/></radialGradient>'
-             f'<radialGradient id="lc"><stop offset="0" stop-color="{COOL}" stop-opacity=".14"/><stop offset="1" stop-color="{COOL}" stop-opacity="0"/></radialGradient>'
-             f'<linearGradient id="ob" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#33231A"/><stop offset="1" stop-color="#221912"/></linearGradient>'
-             f'<linearGradient id="os" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="{TANG}" stop-opacity=".85"/><stop offset="1" stop-color="{BUTTER}" stop-opacity=".25"/></linearGradient>'
-             f'<linearGradient id="avr" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="{TANG}"/><stop offset="1" stop-color="{BUTTER}"/></linearGradient></defs>'
+             f'<radialGradient id="vig" cx=".5" cy=".42" r=".65"><stop offset="0" stop-color="#fff" stop-opacity=".025"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>'
+             f'</defs>'
              f'<g clip-path="url(#cv)">'
-             f'<circle cx="{W - 220}" cy="240" r="340" fill="url(#lw)" class="drift"/>'
-             f'<circle cx="240" cy="{H - 150}" r="320" fill="url(#lc)"/>'
-             f'<ellipse cx="{W - 280}" cy="{H - 60}" rx="460" ry="120" fill="url(#fog)"/>'
-             f'<ellipse cx="320" cy="180" rx="380" ry="90" fill="url(#fog)"/>'
+             f'<rect x="0" y="78" width="{W}" height="{H - 78}" fill="url(#vig)"/>'
              f'{dust}'
-             f'<text x="{W // 2}" y="440" text-anchor="middle" transform="rotate(-4 {W // 2} 385)" class="s" font-style="italic" font-size="270" letter-spacing="-6" fill="{TEXT}" fill-opacity=".038" stroke="{TEXT}" stroke-opacity=".045" stroke-width="1">about</text>'
+             f'<text x="{W // 2}" y="412" text-anchor="middle" class="s" font-style="italic" font-size="180" letter-spacing="-4" fill="{TEXT}" fill-opacity=".028">about</text>'
              f'</g>')
     # header
     body += (f'<path d="M1 77V11A10 10 0 0 1 11 1H{W - 11}A10 10 0 0 1 {W - 1} 11V77Z" fill="{BG2}" fill-opacity=".92"/><rect x="0" y="77" width="{W}" height="1" fill="{LINE}"/>'
