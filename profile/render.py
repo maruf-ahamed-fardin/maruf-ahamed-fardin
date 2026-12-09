@@ -481,17 +481,31 @@ def about(avatar_src):
                 f"H{x + bl:.1f}A{bl} {bl} 0 0 1 {x:.1f} {y + h - bl}V{y + tl}A{tl} {tl} 0 0 1 {x + tl:.1f} {y}Z")
 
     body = card(W, H)
-    # backdrop: dot grid that fades out, two soft lights, a whisper of a serif watermark
+    # backdrop: space dust, soft nebula fog, and a subtle serif "about" watermark stamp
+    rnd = random.Random(42)
+    dust = "".join(
+        f'<circle cx="{rnd.uniform(24, W - 24):.0f}" cy="{rnd.uniform(92, H - 64):.0f}" '
+        f'r="{rnd.choice([.8, 1, 1.3, 1.8, 2.2]):.1f}" '
+        f'fill="{rnd.choice(["#fff", "#fff", TANG, BUTTER, SAGE, BLUSH, COOL])}" '
+        f'opacity="{rnd.uniform(.15, .55):.2f}" class="breathe" '
+        f'style="animation-delay:{-rnd.uniform(0, 2.4):.1f}s;animation-duration:{rnd.uniform(2, 5):.1f}s"/>'
+        for _ in range(75)
+    )
     body += (f'<defs><clipPath id="cv"><rect x="1" y="1" width="{W - 2}" height="{H - 2}" rx="10"/></clipPath>'
-             f'<pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.1" fill="#fff" fill-opacity=".11"/></pattern>'
-             f'<radialGradient id="dm" cx=".5" cy=".5" r=".62"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#000"/></radialGradient>'
-             f'<mask id="dmk"><rect x="0" y="78" width="{W}" height="{H - 78}" fill="url(#dm)"/></mask>'
+             f'<radialGradient id="fog" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#fff" stop-opacity=".07"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>'
              f'<radialGradient id="lw"><stop offset="0" stop-color="{TANG}" stop-opacity=".16"/><stop offset="1" stop-color="{TANG}" stop-opacity="0"/></radialGradient>'
-             f'<radialGradient id="lc"><stop offset="0" stop-color="{COOL}" stop-opacity=".13"/><stop offset="1" stop-color="{COOL}" stop-opacity="0"/></radialGradient>'
+             f'<radialGradient id="lc"><stop offset="0" stop-color="{COOL}" stop-opacity=".14"/><stop offset="1" stop-color="{COOL}" stop-opacity="0"/></radialGradient>'
              f'<linearGradient id="ob" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#33231A"/><stop offset="1" stop-color="#221912"/></linearGradient>'
              f'<linearGradient id="os" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="{TANG}" stop-opacity=".85"/><stop offset="1" stop-color="{BUTTER}" stop-opacity=".25"/></linearGradient>'
              f'<linearGradient id="avr" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="{TANG}"/><stop offset="1" stop-color="{BUTTER}"/></linearGradient></defs>'
-             f'<g clip-path="url(#cv)"><rect x="0" y="78" width="{W}" height="{H - 78}" fill="url(#dots)" mask="url(#dmk)"/></g>')
+             f'<g clip-path="url(#cv)">'
+             f'<circle cx="{W - 220}" cy="240" r="340" fill="url(#lw)" class="drift"/>'
+             f'<circle cx="240" cy="{H - 150}" r="320" fill="url(#lc)"/>'
+             f'<ellipse cx="{W - 280}" cy="{H - 60}" rx="460" ry="120" fill="url(#fog)"/>'
+             f'<ellipse cx="320" cy="180" rx="380" ry="90" fill="url(#fog)"/>'
+             f'{dust}'
+             f'<text x="{W // 2}" y="440" text-anchor="middle" transform="rotate(-4 {W // 2} 385)" class="s" font-style="italic" font-size="270" letter-spacing="-6" fill="{TEXT}" fill-opacity=".038" stroke="{TEXT}" stroke-opacity=".045" stroke-width="1">about</text>'
+             f'</g>')
     # header
     body += (f'<path d="M1 77V11A10 10 0 0 1 11 1H{W - 11}A10 10 0 0 1 {W - 1} 11V77Z" fill="{BG2}" fill-opacity=".92"/><rect x="0" y="77" width="{W}" height="1" fill="{LINE}"/>'
              f'<circle cx="58" cy="39" r="25" stroke="{LINE}" stroke-width="1.5"/>'
@@ -552,7 +566,7 @@ def about(avatar_src):
             ".s{font-family:'Inst',Georgia,serif}")
     if STATIC:
         css += "".join(f".m{k}{{opacity:1}}" for k in range(len(msgs)))
-    doc("02-about.svg", W, H, body, css, fonts=("b5", "b7", "mo"))
+    doc("02-about.svg", W, H, body, css, fonts=("b5", "b7", "mo", "si"))
 
 
 # ─────────── 03 · THE TOOLKIT: a rotating 3D constellation of skills ───────────
@@ -616,7 +630,7 @@ def stack(lock=None):
              f'<radialGradient id="aura"><stop offset="0" stop-color="{TANG}" stop-opacity=".30"/><stop offset=".5" stop-color="{BUTTER}" stop-opacity=".08"/><stop offset="1" stop-color="{TANG}" stop-opacity="0"/></radialGradient>'
              f'<linearGradient id="ttl" x1="0" x2="1"><stop offset="0" stop-color="{TANG}"/><stop offset=".5" stop-color="{BUTTER}"/><stop offset="1" stop-color="{SAGE}"/></linearGradient></defs>')
 
-    body = card(W, H, None, "CLICK A CATEGORY · OR A STAR" if live else f"{n} TOOLS · ONE CONSTELLATION") + defs
+    body = card(W, H, None, "CLICK A CATEGORY · OR A STAR" if live else f"{n} TOOLS · CLICK FOR INTERACTIVE") + defs
     # backdrop: fog + twinkling dust
     body += f'<ellipse cx="{cx}" cy="{H - 60}" rx="460" ry="110" fill="url(#fog)"/><ellipse cx="{cx - 200}" cy="{H - 30}" rx="380" ry="70" fill="url(#fog)"/>'
     for _ in range(70):
@@ -650,6 +664,7 @@ def stack(lock=None):
         stars += (f'<g transform="translate({P[0][0]:.1f} {P[0][1]:.1f})"><animateTransform attributeName="transform" type="translate" '
                   f'values="{";".join(f"{x:.1f} {y:.1f}" for x, y, _ in P)}" dur="{DUR}s" repeatCount="indefinite"/>'
                   f'<g opacity="{.5 + .5 * dp[0]:.2f}"' + (f' class="hit" data-c="{c}"' if live else "") + '>' + anim("opacity", [f"{.5 + .5 * d:.2f}" for d in dp], DUR)
+                  + (f'<circle r="24" fill="transparent"/>' if live else "")
                   + f'<circle r="20" fill="url(#ng{c})" class="gl gl{c}"/><circle r="2.8" fill="#E9E4DC"/><circle r="5" fill="{col}" class="gl cr{c}"/><circle r="2.2" fill="#fff" class="cr{c}"/>'
                     f'<text y="-15" text-anchor="middle" class="b lb{c}" font-weight="700" font-size="16.5" fill="#BDB7AE" stroke="{BG}" stroke-width="3.5" paint-order="stroke" stroke-linejoin="round">{esc(lab)}</text></g></g>')
     body += f'<g class="fade" style="animation-delay:.6s">{stars}</g>'
@@ -702,16 +717,35 @@ def stack_live():
             '#tk{width:100%;max-width:1280px;height:auto;display:block}</style></head><body>' + svg +
             """<script>
 const svg = document.getElementById('tk'), N = %d;
-let cur = 0, locked = false;
+let cur = 0, locked = null, hovering = false, timer = null;
 const set = c => { cur = c; svg.setAttribute('class', 's' + c); };
+const startTour = () => {
+  clearInterval(timer);
+  timer = setInterval(() => {
+    if (locked === null && !hovering) set((cur + 1) %% N);
+  }, 3000);
+};
 set(0);
-setInterval(() => { if (!locked) set((cur + 1) %% N); }, 3000);          // auto-tour until you pick one
+startTour();
 svg.querySelectorAll('.hit').forEach(h => {
   const c = +h.dataset.c;
-  h.addEventListener('mouseenter', () => { if (!locked) set(c); });       // hover = preview
-  h.addEventListener('click', e => { e.stopPropagation(); locked = true; set(c); }); // click = select
+  h.addEventListener('mouseenter', () => {
+    hovering = true;
+    clearInterval(timer);
+    set(c);
+  });
+  h.addEventListener('mouseleave', () => {
+    hovering = false;
+    if (locked !== null) set(locked);
+    startTour();
+  });
+  h.addEventListener('click', e => {
+    e.stopPropagation();
+    locked = (locked === c) ? null : c;
+    set(c);
+  });
 });
-svg.addEventListener('click', () => { locked = false; });                 // click empty space = resume tour
+svg.addEventListener('click', () => { locked = null; startTour(); });
 </script></body></html>""" % len(TOOLKIT))
     (ROOT.parent / "toolkit.html").write_text(page, encoding="utf-8")
     print(f"  toolkit.html                 {len(page) / 1024:7.1f} KB  (interactive)")
