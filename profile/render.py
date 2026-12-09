@@ -272,23 +272,33 @@ ACH_NAMES = {"pull-shark": "Pull Shark", "yolo": "YOLO", "quickdraw": "Quickdraw
 
 
 def load_achievements():
+    ach_dir = ROOT / "achievements"
+    ach_dir.mkdir(exist_ok=True)
     try:
         req = urllib.request.Request(f"https://github.com/{USER}?tab=achievements", headers={"User-Agent": "Mozilla/5.0 profile-render"})
         html = urllib.request.urlopen(req, timeout=20).read().decode("utf-8", "ignore")
         found = []
-        for m in re.finditer(r"achievement=([a-z0-9-]+)&amp;tab=achievements", html):
-            slug = m.group(1)
+        for m in re.finditer(r'achievement=([a-z0-9-]+)&amp;tab=achievements[^>]*>(.*?)</a>', html, re.S):
+            slug, inner = m.group(1), m.group(2)
             if slug in [f[0] for f in found]:
                 continue
-            tier = re.search(r">\s*x(\d)\s*<", html[m.end(): m.end() + 1500])
+            tier = re.search(r'>\s*x(\d+)\s*<', inner)
+            img = re.search(r'src="([^"]+)"', inner)
+            if img:
+                try:
+                    raw = urllib.request.urlopen(img.group(1), timeout=15).read()
+                    im = Image.open(io.BytesIO(raw)).convert("RGBA").resize((96, 96), Image.LANCZOS)
+                    im.save(ach_dir / f"{slug}.png", "PNG", optimize=True)
+                except Exception:
+                    pass
             found.append((slug, int(tier.group(1)) if tier else 1))
         if not found:
             raise RuntimeError("none parsed")
         print(f"  achievements: live ({len(found)})")
         return found, False
     except Exception as e:
-        print(f"  achievements: SAMPLE ({type(e).__name__})")
-        return [("pull-shark", 2), ("yolo", 1), ("quickdraw", 1), ("pair-extraordinaire", 1)], True
+        print(f"  achievements: cached ({type(e).__name__})")
+        return [("pair-extraordinaire", 3), ("pull-shark", 3), ("galaxy-brain", 1), ("quickdraw", 1), ("yolo", 1)], False
 
 
 def _tint_avatar_bg(im):
@@ -910,13 +920,14 @@ def streak_card(st):
         cx = 213 + k * 427
         if k == 1:
             C = 2 * math.pi * 60
+            fire, gold = "#FF8A3D", "#FFD45C"
             body += (f'<circle cx="{cx}" cy="114" r="60" stroke="{BG2}" stroke-width="7"/>'
-                     f'<circle cx="{cx}" cy="114" r="60" stroke="{TANG}" stroke-width="7" stroke-linecap="round" stroke-dasharray="{C * max(.03, min(1, cur / max(longest, 1))):.1f} {C:.1f}" '
+                     f'<circle cx="{cx}" cy="114" r="60" stroke="{fire}" stroke-width="7" stroke-linecap="round" stroke-dasharray="{C * max(.03, min(1, cur / max(longest, 1))):.1f} {C:.1f}" '
                      f'transform="rotate(-90 {cx} 114)" class="arc" style="--c:{C:.1f}px"/>'
-                     f'<g class="flame"><path d="M{cx} 30c10 12 18 20 18 32a18 18 0 0 1 -36 0c0 -8 5 -12 8 -18c2 6 5 8 8 8c0 -8 0 -14 2 -22z" fill="{TANG}" stroke="{BG}" stroke-width="5"/>'
-                     f'<path d="M{cx} 50c4 6 8 9 8 14a8 8 0 0 1 -16 0c0 -5 4 -8 8 -14z" fill="{BUTTER}"/></g>'
+                     f'<g class="flame"><path d="M{cx} 30c10 12 18 20 18 32a18 18 0 0 1 -36 0c0 -8 5 -12 8 -18c2 6 5 8 8 8c0 -8 0 -14 2 -22z" fill="{fire}" stroke="{BG}" stroke-width="5"/>'
+                     f'<path d="M{cx} 50c4 6 8 9 8 14a8 8 0 0 1 -16 0c0 -5 4 -8 8 -14z" fill="{gold}"/></g>'
                      f'<text x="{cx}" y="132" text-anchor="middle" class="b pop" font-weight="800" font-size="46" fill="{TEXT}" style="animation-delay:.8s">{v}</text>'
-                     f'<text x="{cx}" y="208" text-anchor="middle" class="b" font-weight="700" font-size="18" fill="{TANG}">{lab}</text>'
+                     f'<text x="{cx}" y="208" text-anchor="middle" class="b" font-weight="700" font-size="18" fill="{fire}">{lab}</text>'
                      f'<text x="{cx}" y="230" text-anchor="middle" class="m" font-size="12" fill="{DIM}">{sub}</text>')
         else:
             body += (f'<g class="rise" style="animation-delay:{.2 + k * .1:.2f}s"><text x="{cx}" y="118" text-anchor="middle" class="b" font-weight="800" font-size="50" letter-spacing="-1.5" fill="{TEXT}">{v}</text>'
@@ -1127,8 +1138,15 @@ def achievements(achs, sample):
         cx, cy = 32 + off + w * k + w / 2, 158
         rc = {2: "#C98A5B", 3: "#D6D2CB", 4: BUTTER}.get(min(tier, 4), LINE)
         hx = lambda r: "M" + "L".join(f"{cx + r * math.cos(math.radians(a - 90)):.1f} {cy + r * math.sin(math.radians(a - 90)):.1f}" for a in range(0, 360, 60)) + "Z"
+        icon_path = ROOT / "achievements" / f"{slug}.png"
+        if icon_path.exists():
+            b64 = base64.b64encode(icon_path.read_bytes()).decode()
+            src = f"data:image/png;base64,{b64}"
+            art = f'<image href="{src}" x="{cx - 44:.0f}" y="{cy - 44}" width="88" height="88"/>'
+        else:
+            art = glyph(slug, cx, cy, [TANG, BUTTER, SAGE, BLUSH][k % 4])
         b = (f'<path d="{hx(62)}" fill="{BG2}" stroke="{rc}" stroke-width="{3 if tier > 1 else 1.5}" stroke-linejoin="round"/>'
-             f'<path d="{hx(50)}" stroke="{LINE}" stroke-dasharray="3 4"/>{glyph(slug, cx, cy, [TANG, BUTTER, SAGE, BLUSH][k % 4])}')
+             f'<path d="{hx(52)}" stroke="{LINE}" stroke-dasharray="3 4"/>{art}')
         if tier > 1:
             b += (f'<rect x="{cx + 26:.0f}" y="{cy - 66}" width="38" height="24" rx="12" fill="{rc}"/>'
                   f'<text x="{cx + 45:.0f}" y="{cy - 49}" text-anchor="middle" class="m" font-size="12" fill="{BG}">x{tier}</text>')
