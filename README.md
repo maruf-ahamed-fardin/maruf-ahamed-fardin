@@ -1,71 +1,58 @@
-<div align="center">
-  <img src="https://capsule-render.vercel.app/api?type=waving&color=0:0d1117,45:1f6feb,100:00d4ff&height=110&section=header&text=Maruf%20Ahamed%20Fardin&fontSize=32&fontColor=ffffff&fontAlignY=36&desc=Full%20Stack%20Web%20Developer%20%C2%B7%20React%20%C2%B7%20Next.js%20%C2%B7%20Node.js&descAlignY=64&descSize=13&animation=fadeIn" width="100%" alt="Maruf Ahamed Fardin — Full Stack Web Developer"/>
-</div>
+<p align="center">
+  <img src="./profile/cards/01-header.svg" width="100%" alt="Maruf Ahamed Fardin — Full Stack Web Developer" />
+</p>
 
-<h1 align="center">🚀 About Me</h1>
+<p align="center">
+  <img src="https://komarev.com/ghpvc/?username=maruf-ahamed-fardin&label=PROFILE%20VIEWS&color=FF8A3D&style=flat-square" alt="Profile views" />
+</p>
 
-<div align="center">
-<img src="https://readme-typing-svg.demolab.com?font=Fira+Code&weight=600&size=21&duration=3000&pause=1000&color=58A6FF&center=true&vCenter=true&width=700&lines=Full+Stack+Web+Developer;I+build+things+for+the+web;Frontend%2C+backend%2C+and+everything+in+between" alt="Typing Animation"/>
-</div>
+<p align="center">
+  <img src="./profile/cards/02-about.svg" width="100%" alt="About me, as a chat" />
+</p>
 
-I'm a Full Stack Web Developer who enjoys building practical, reliable web applications.
+<p align="center">
+  <a href="https://maruf-ahamed-fardin.github.io/maruf-ahamed-fardin/toolkit.html"><img src="./profile/cards/03-stack.svg" width="100%" alt="The Toolkit — click to open the interactive version" /></a>
+</p>
 
-I mainly work with **React, Next.js, Node.js, and MongoDB**, with experience across both frontend and backend development — from responsive UI and reusable components to REST APIs, authentication, databases, and deployment.
 
-I'm currently exploring **system design, backend architecture,AI-powered Development and Docker**, while continuing to improve how I build and structure real-world applications.
+<p align="center">
+  <img src="./profile/cards/04-stats.svg" width="49%" alt="GitHub stats" />
+  <img src="./profile/cards/04-languages.svg" width="49%" alt="Most used languages" />
+</p>
 
-Always open to interesting projects, collaborations, and full-stack opportunities.
+<p align="center">
+  <img src="./profile/cards/05-streak.svg" width="100%" alt="Contribution streak" />
+</p>
 
-<div align="center">
+<p align="center">
+  <img src="./profile/cards/07-activity.svg" width="100%" alt="Contribution activity, last 60 days" />
+</p>
 
-<img src="https://img.shields.io/badge/Focus-Backend%20Architecture%20%C2%B7%20System%20Design-0e75b6?style=flat-square&labelColor=161b22" alt="Focus"/>
-<img src="https://img.shields.io/badge/Open%20to-Full%20Stack%20%C2%B7%20Freelance%20%C2%B7%20OSS-2ea043?style=flat-square&labelColor=161b22" alt="Open to"/>
-<img src="https://img.shields.io/badge/Ask%20me-React%20%C2%B7%20Next.js%20%C2%B7%20Node-8957e5?style=flat-square&labelColor=161b22" alt="Ask me"/>
+<p align="center">
+  <img src="./profile/cards/09-achievements.svg" width="100%" alt="GitHub achievements" />
+</p>
 
-</div>
+<p align="center">
+  <img src="./profile/cards/10-coding.svg" width="100%" alt="What I'm doing right now" />
+</p>
 
----
+<p align="center">
+  <a href="https://github.com/maruf-ahamed-fardin/Alora"><img src="./profile/cards/11-repo-1.svg" width="49%" alt="Alora" /></a>
+  <a href="https://github.com/maruf-ahamed-fardin/Tale-Forge"><img src="./profile/cards/11-repo-2.svg" width="49%" alt="Tale Forge" /></a>
+  <a href="https://github.com/maruf-ahamed-fardin/Employee-Management-System"><img src="./profile/cards/11-repo-3.svg" width="49%" alt="Employee Management System" /></a>
+  <a href="https://github.com/maruf-ahamed-fardin/Maya"><img src="./profile/cards/11-repo-4.svg" width="49%" alt="Maya" /></a>
+</p>
 
-<h1 align="center">⚡ Tech Stack</h1>
+<p align="center">
+  <a href="https://maruf-ahamed-fardin.vercel.app/"><img src="./profile/cards/12-link-1-portfolio.svg" width="16%" alt="Portfolio" /></a>
+  <a href="mailto:marufahamedfardin20@gmail.com"><img src="./profile/cards/12-link-2-email.svg" width="16%" alt="Email" /></a>
+  <a href="https://www.linkedin.com/in/maruf-ahamed-fardin-36a941215"><img src="./profile/cards/12-link-3-linkedin.svg" width="16%" alt="LinkedIn" /></a>
+  <a href="https://github.com/maruf-ahamed-fardin"><img src="./profile/cards/12-link-4-github.svg" width="16%" alt="GitHub" /></a>
+  <a href="https://twitter.com/ma_fardin"><img src="./profile/cards/12-link-5-x.svg" width="16%" alt="X / Twitter" /></a>
+</p>
 
-<div align="center">
+<p align="center">
+  <img src="./profile/cards/12-footer.svg" width="100%" alt="Thanks for stopping by" />
+</p>
 
-**💻&nbsp; LANGUAGES**<br>
-<img src="https://skillicons.dev/icons?i=js,ts,python,html,css&perline=5" alt="Languages"/>
-
-**🎨&nbsp; FRONTEND**<br>
-<img src="https://skillicons.dev/icons?i=react,nextjs,tailwind,redux&perline=4" alt="Frontend"/>
-
-**⚙️&nbsp; BACKEND & DATA**<br>
-<img src="https://skillicons.dev/icons?i=nodejs,express,mongodb,mysql,firebase&perline=5" alt="Backend and Database"/>
-
-**🛠️&nbsp; TOOLS**<br>
-<img src="https://skillicons.dev/icons?i=git,github,docker,figma,vscode,vercel&perline=6" alt="Tools"/>
-
-</div>
-
----
-
-<h1 align="center">📊 GitHub Analytics</h1>
-
-<div align="center">
-  <img src="https://github-profile-summary-cards.vercel.app/api/cards/stats?username=maruf-ahamed-fardin&theme=github_dark" height="140" alt="GitHub Statistics"/>
-  <img src="https://streak-stats.demolab.com?user=maruf-ahamed-fardin&hide_border=true&background=0D1117&stroke=30363D&ring=58A6FF&fire=58A6FF&currStreakLabel=58A6FF&currStreakNum=FFFFFF&sideLabels=8B949E&sideNums=FFFFFF&dates=8B949E&short_numbers=true&date_format=M%20j" height="140" alt="GitHub Streak"/>
-  <img src="https://github-profile-summary-cards.vercel.app/api/cards/repos-per-language?username=maruf-ahamed-fardin&theme=github_dark" height="140" alt="Top Languages"/>
-</div>
-
----
-
-<h1 align="center">🌐 Let's Connect</h1>
-
-<div align="center">
-  <a href="https://maruf-ahamed-fardin.vercel.app/"><img src="https://img.shields.io/badge/Portfolio-0d1117?style=for-the-badge&logo=vercel&logoColor=white" height="36" alt="Portfolio"/></a>&nbsp;
-  <a href="mailto:marufahamedfardin20@gmail.com"><img src="https://img.shields.io/badge/Gmail-EA4335?style=for-the-badge&logo=gmail&logoColor=white" height="36" alt="Email"/></a>&nbsp;
-  <a href="https://www.linkedin.com/in/maruf-ahamed-fardin-36a941215"><img src="https://img.shields.io/badge/LinkedIn-0A66C2?style=for-the-badge&logo=linkedin&logoColor=white" height="36" alt="LinkedIn"/></a>&nbsp;
-  <a href="https://twitter.com/ma_fardin"><img src="https://img.shields.io/badge/X-000000?style=for-the-badge&logo=x&logoColor=white" height="36" alt="X / Twitter"/></a>&nbsp;
-  <br><br>
-  <img src="https://readme-typing-svg.demolab.com?font=Fira+Code&weight=600&size=18&duration=3500&pause=1000&color=58A6FF&center=true&vCenter=true&width=700&lines=Turning+Ideas+Into+Code%2C+Code+Into+Experiences;Open+to+Work+%C2%B7+Open+to+Collaborate;Let's+Build+Something+Worth+Shipping" alt="Closing Animation"/>
-  <br>
-  <img src="https://komarev.com/ghpvc/?username=maruf-ahamed-fardin&label=PROFILE%20VIEWS&color=0e75b6&style=for-the-badge" alt="Profile Views"/>
-</div>
-
+<!-- Every card is an animated SVG drawn by profile/render.py and refreshed daily by .github/workflows/profile-cards.yml -->
