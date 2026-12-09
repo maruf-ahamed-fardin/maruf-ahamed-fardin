@@ -571,6 +571,15 @@ TOOLKIT = [
     ("AI & More", "#67E8F9", ["Claude", "Gemini", "Ollama", "Three.js", "Tauri"]),
 ]
 
+TOOL_COLORS = {
+    "JavaScript": "#F7DF1E", "TypeScript": "#4C9AFF", "Python": "#4B9CD3", "HTML": "#E34F26", "CSS": "#9B6DFF",
+    "React": "#61DAFB", "Next.js": "#FFFFFF", "Redux": "#9D78E8", "Tailwind": "#38BDF8", "Bootstrap": "#A77BF3", "Vite": "#BD34FE",
+    "Node.js": "#68C154", "Express": "#E2E8F0", "FastAPI": "#10B981", "REST APIs": "#38BDF8", "Auth": "#FBBF24",
+    "MongoDB": "#47A248", "MySQL": "#F29111", "PostgreSQL": "#60A5FA", "Prisma": "#818CF8", "Firebase": "#FFCA28",
+    "Git": "#F05032", "GitHub": "#F0F6FC", "Docker": "#2496ED", "Vercel": "#FFFFFF", "Figma": "#FF7262", "VS Code": "#0098FF",
+    "Claude": "#D97757", "Gemini": "#A78BFA", "Ollama": "#F8FAFC", "Three.js": "#E2E8F0", "Tauri": "#24C8DB",
+}
+
 
 def stack(lock=None):
     """lock=None: animated card for the README (categories light up in turn).
@@ -615,8 +624,12 @@ def stack(lock=None):
                 + anim("x2", [f"{b[0]:.1f}" for _, b in P], dur) + anim("y2", [f"{b[1]:.1f}" for _, b in P], dur) + "</line>")
 
     defs = "<defs>" + "".join(
-        f'<radialGradient id="ng{c}"><stop offset="0" stop-color="{col}" stop-opacity="1"/><stop offset=".3" stop-color="{col}" stop-opacity=".6"/>'
+        f'<radialGradient id="cg{c}"><stop offset="0" stop-color="{col}" stop-opacity="1"/><stop offset=".3" stop-color="{col}" stop-opacity=".6"/>'
         f'<stop offset="1" stop-color="{col}" stop-opacity="0"/></radialGradient>' for c, (_, col, _) in enumerate(TOOLKIT))
+    defs += "".join(
+        f'<radialGradient id="ng{i}"><stop offset="0" stop-color="{tcol}" stop-opacity="1"/><stop offset=".3" stop-color="{tcol}" stop-opacity=".6"/>'
+        f'<stop offset="1" stop-color="{tcol}" stop-opacity="0"/></radialGradient>'
+        for i, (lab, c) in enumerate(nodes) for tcol in [TOOL_COLORS.get(lab, TOOLKIT[c][1])])
     defs += (f'<radialGradient id="fog" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#fff" stop-opacity=".07"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>'
              f'<radialGradient id="core" cx=".4" cy=".35" r=".7"><stop offset="0" stop-color="#162B4D"/><stop offset="1" stop-color="{BG}"/></radialGradient>'
              f'<radialGradient id="aura"><stop offset="0" stop-color="{TANG}" stop-opacity=".30"/><stop offset=".5" stop-color="{BUTTER}" stop-opacity=".08"/><stop offset="1" stop-color="{TANG}" stop-opacity="0"/></radialGradient>'
@@ -652,13 +665,13 @@ def stack(lock=None):
     for i, ((lab, c), p) in enumerate(zip(nodes, pts)):
         P = [proj(p, a) for a in ang]
         dp = [(1 - z / R) / 2 for _, _, z in P]
-        col = TOOLKIT[c][1]
+        tcol = TOOL_COLORS.get(lab, TOOLKIT[c][1])
         stars += (f'<g transform="translate({P[0][0]:.1f} {P[0][1]:.1f})"><animateTransform attributeName="transform" type="translate" '
                   f'values="{";".join(f"{x:.1f} {y:.1f}" for x, y, _ in P)}" dur="{DUR}s" repeatCount="indefinite"/>'
                   f'<g opacity="{.5 + .5 * dp[0]:.2f}"' + (f' class="hit" data-c="{c}"' if live else "") + '>' + anim("opacity", [f"{.5 + .5 * d:.2f}" for d in dp], DUR)
                   + (f'<circle r="24" fill="transparent"/>' if live else "")
-                  + f'<circle r="20" fill="url(#ng{c})" class="gl gl{c}"/><circle r="2.8" fill="#E9E4DC"/><circle r="5" fill="{col}" class="gl cr{c}"/><circle r="2.2" fill="#fff" class="cr{c}"/>'
-                    f'<text y="-15" text-anchor="middle" class="b lb{c}" font-weight="700" font-size="16.5" fill="#B1BAC4" stroke="{BG}" stroke-width="3.5" paint-order="stroke" stroke-linejoin="round">{esc(lab)}</text></g></g>')
+                  + f'<circle r="20" fill="url(#ng{i})" class="gl gl{c}"/><circle r="3" fill="{tcol}" fill-opacity=".85"/><circle r="5" fill="{tcol}" class="gl cr{c}"/><circle r="2.2" fill="#fff" class="cr{c}"/>'
+                    f'<text y="-15" text-anchor="middle" class="b lb{i}" font-weight="700" font-size="16.5" fill="#B1BAC4" stroke="{BG}" stroke-width="3.5" paint-order="stroke" stroke-linejoin="round">{esc(lab)}</text></g></g>')
     body += f'<g class="fade" style="animation-delay:.6s">{stars}</g>'
     # left: title + category index, highlighted in turn with its stars
     body += (f'<text x="40" y="74" class="m fade" font-size="12" letter-spacing="1" fill="{DIM}">(03)</text>'
@@ -671,7 +684,7 @@ def stack(lock=None):
                  f'<rect x="40" y="{y}" width="{x1 - 40}" height="1" fill="{col}" class="bar{c}"/>'
                  f'<rect x="40" y="{y + 1}" width="{x1 - 40}" height="{rh - 1}" fill="{col}" class="bg{c}"/>'
                  f'<text x="48" y="{y + 39}" class="m" font-size="13" fill="{col}">{c + 1:02d}</text>'
-                 f'<circle cx="90" cy="{y + 32}" r="11" fill="url(#ng{c})" class="gl dt{c}"/><circle cx="90" cy="{y + 32}" r="4.5" fill="{col}"/>'
+                 f'<circle cx="90" cy="{y + 32}" r="11" fill="url(#cg{c})" class="gl dt{c}"/><circle cx="90" cy="{y + 32}" r="4.5" fill="{col}"/>'
                  f'<text x="110" y="{y + 43}" class="b rw{c}" font-weight="700" font-size="30" letter-spacing="-.8" fill="{MUTE}">{esc(name)}</text>'
                  f'<rect x="{x1 - 44}" y="{y + 19}" width="34" height="24" rx="12" fill="{col}" fill-opacity=".16" stroke="{col}" stroke-opacity=".5"/>'
                  f'<text x="{x1 - 27}" y="{y + 36}" text-anchor="middle" class="m" font-size="13" fill="{col}">{len(items)}</text>'
@@ -680,9 +693,9 @@ def stack(lock=None):
         e = 1.2
         pre = f"0%,{max(0, a0 - e):.2f}%" if c else "0%"
         post = f"{min(100, a1 + e):.2f}%,100%" if c < k - 1 else "100%"
-        kf = lambda nm, off, on: (f"@keyframes {nm}{c}{{{pre}{{{off}}}{a0 + e:.2f}%,{a1 - e:.2f}%{{{on}}}{post}{{{off}}}}}" if c else
-                                  f"@keyframes {nm}{c}{{0%,{a1 - e:.2f}%{{{on}}}{a1 + e:.2f}%,{100 - e:.2f}%{{{off}}}100%{{{on}}}}}")
-        states = [("rw", f"fill:{MUTE}", f"fill:{col}"), ("lb", "fill:#B1BAC4", f"fill:{col}"),
+        kf = lambda nm, idx, off, on: (f"@keyframes {nm}{idx}{{{pre}{{{off}}}{a0 + e:.2f}%,{a1 - e:.2f}%{{{on}}}{post}{{{off}}}}}" if c else
+                                       f"@keyframes {nm}{idx}{{0%,{a1 - e:.2f}%{{{on}}}{a1 + e:.2f}%,{100 - e:.2f}%{{{off}}}100%{{{on}}}}}")
+        states = [("rw", f"fill:{MUTE}", f"fill:{col}"),
                   ("gl", "transform:scale(.3);opacity:0", "transform:scale(2.4);opacity:1"),
                   ("cr", "opacity:0;transform:scale(.4)", "opacity:1;transform:scale(1)"),
                   ("dt", "transform:scale(.3);opacity:0", "transform:scale(2.4);opacity:1"),
@@ -690,9 +703,17 @@ def stack(lock=None):
                   ("bar", "transform:scaleX(0)", "transform:scaleX(1)")]
         for nm, off, on in states:
             if lock is None:
-                css += f".{nm}{c}{{animation:{nm}{c} {HL}s linear infinite}}" + kf(nm, off, on)
+                css += f".{nm}{c}{{animation:{nm}{c} {HL}s linear infinite}}" + kf(nm, c, off, on)
             else:
                 css += f".{nm}{c}{{{off};transition:all .45s ease}}svg.s{c} .{nm}{c}{{{on}}}"
+        for i, (lab, nc) in enumerate(nodes):
+            if nc != c:
+                continue
+            tcol = TOOL_COLORS.get(lab, col)
+            if lock is None:
+                css += f".lb{i}{{animation:lb{i} {HL}s linear infinite}}" + kf("lb", i, "fill:#B1BAC4", f"fill:{tcol}")
+            else:
+                css += f".lb{i}{{fill:#B1BAC4;transition:all .45s ease}}svg.s{c} .lb{i}{{fill:{tcol}}}"
         css += f".bar{c}{{transform-box:fill-box;transform-origin:left}}"
     body += f'<rect x="40" y="{y0 + k * rh}" width="{x1 - 40}" height="1" fill="{LINE}"/>'
     css += ".gl{transform-box:fill-box;transform-origin:center}.s{font-family:'Inst',Georgia,serif}"
