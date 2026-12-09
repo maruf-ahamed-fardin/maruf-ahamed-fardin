@@ -13,6 +13,7 @@ With GITHUB_TOKEN set (the Action does this) it pulls the real avatar,
 contribution calendar, stats, languages and GitHub achievements.
 """
 import base64, io, json, math, os, random, re, urllib.request, datetime as dt
+from collections import deque
 from pathlib import Path
 
 from fontTools import subset as ftsubset
@@ -290,6 +291,51 @@ def load_achievements():
         return [("pull-shark", 2), ("yolo", 1), ("quickdraw", 1), ("pair-extraordinaire", 1)], True
 
 
+def _tint_avatar_bg(im):
+    """Replace smooth neutral-gray studio backdrop with a radial theme-blue glow."""
+    w, h = im.size
+    px = im.load()
+    mask = Image.new("L", (w, h), 0)
+    mpx = mask.load()
+    q = deque()
+    seeds = ([(x, 0) for x in range(w)]
+             + [(0, y) for y in range(int(h * .75))]
+             + [(w - 1, y) for y in range(int(h * .75))])
+    for sx, sy in seeds:
+        r, g, b = px[sx, sy]
+        if max(r, g, b) - min(r, g, b) <= 12 and 28 <= (r + g + b) / 3 <= 95:
+            mpx[sx, sy] = 255
+            q.append((sx, sy))
+    while q:
+        x, y = q.popleft()
+        l0 = sum(px[x, y]) / 3
+        for nx, ny in ((x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)):
+            if 0 <= nx < w and 0 <= ny < h and mpx[nx, ny] == 0:
+                r, g, b = px[nx, ny]
+                l = (r + g + b) / 3
+                if max(r, g, b) - min(r, g, b) <= 13 and 26 <= l <= 98 and abs(l - l0) <= 5.5:
+                    mpx[nx, ny] = 255
+                    q.append((nx, ny))
+    soft = mask.filter(ImageFilter.MaxFilter(3)).filter(ImageFilter.GaussianBlur(2.2))
+    spx = soft.load()
+    bg_c = tuple(int(BG.lstrip("#")[i:i + 2], 16) for i in (0, 2, 4))
+    ac_c = tuple(int(TANG.lstrip("#")[i:i + 2], 16) for i in (0, 2, 4))
+    pk = tuple(min(255, int(bg_c[i] + (ac_c[i] - bg_c[i]) * .95)) for i in range(3))
+    out = im.copy()
+    opx = out.load()
+    cx, cy, maxd = w * .5, h * .42, w * .55
+    for y in range(h):
+        for x in range(w):
+            a = spx[x, y] / 255.0
+            if a > 0:
+                d = min(1.0, math.hypot(x - cx, y - cy) / maxd)
+                gp = (1.0 - d) ** 1.45
+                br, bg_, bb = (int(bg_c[i] + (pk[i] - bg_c[i]) * gp) for i in range(3))
+                r, g, b = px[x, y]
+                opx[x, y] = (int(r * (1 - a) + br * a), int(g * (1 - a) + bg_ * a), int(b * (1 - a) + bb * a))
+    return out
+
+
 def load_avatar():
     try:
         im = Image.open(ROOT / "portrait.jpg").convert("RGB")
@@ -313,6 +359,7 @@ def load_avatar():
         live = False
     s = min(im.size)
     im = ImageOps.fit(im, (s, s)).resize((440, 440), Image.LANCZOS)
+    im = _tint_avatar_bg(im)
     b = io.BytesIO()
     im.save(b, "JPEG", quality=86, optimize=True)
     return "data:image/jpeg;base64," + base64.b64encode(b.getvalue()).decode(), im, live
