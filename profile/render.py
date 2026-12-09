@@ -29,11 +29,11 @@ OUT.mkdir(exist_ok=True)
 ICONS = json.loads((ROOT / "icons.json").read_text())
 CACHE = ROOT / "stats_cache.json"
 
-# ─────────── palette: charcoal + tangerine / butter / sage / blush ───────────
-BG, BG2, LINE = "#0F1012", "#17191C", "#26292E"
-TEXT, MUTE, DIM, INK = "#F3EEE6", "#A29C94", "#5E5A55", "#16130F"
-TANG, BUTTER, SAGE, BLUSH = "#FF8A3D", "#FFD45C", "#8FD694", "#FF9EB1"
-HEAT = ["#1C1E22", "#2E4429", "#4C7A38", "#8FD694", "#FFD45C", "#FF8A3D"]
+# ─────────── palette: github dark + cobalt blue (#1F6FEB) ───────────
+BG, BG2, LINE = "#0D1117", "#161B22", "#30363D"
+TEXT, MUTE, DIM, INK = "#F0F6FC", "#8B949E", "#6E7681", "#0D1117"
+TANG, BUTTER, SAGE, BLUSH = "#1F6FEB", "#58A6FF", "#79C0FF", "#38BDF8"
+HEAT = ["#161B22", "#0E2A4D", "#15488A", "#1F6FEB", "#58A6FF", "#79C0FF"]
 
 FONT_FILES = {
     "b5": ("Brico", "bricolage-grotesque-latin-500-normal.woff", 500, "normal"),
@@ -525,8 +525,8 @@ def about(avatar_src):
         bh = 22 * len(lines) + 22
         out = side == "out"
         bx = W - 40 - bw if out else 40
-        fill, stroke = (TEXT, "none") if out else ("#1E2024", "none")
-        txts = "".join(f'<text x="{bx + 19:.0f}" y="{y + 27 + i * 22}" class="b" font-weight="500" font-size="17" fill="{INK if out else "#E4DFD7"}">{esc(l)}</text>' for i, l in enumerate(lines))
+        fill, stroke = (TEXT, "none") if out else ("#1C2128", "none")
+        txts = "".join(f'<text x="{bx + 19:.0f}" y="{y + 27 + i * 22}" class="b" font-weight="500" font-size="17" fill="{INK if out else TEXT}">{esc(l)}</text>' for i, l in enumerate(lines))
         extra = ""
         if k == last_out:  # "seen" ticks under the final reply
             tx = bx + bw - 24
@@ -545,7 +545,7 @@ def about(avatar_src):
     # composer
     cy_ = H - 40
     hint = "Say hi — marufahamedfardin20@gmail.com"
-    body += (f'<rect x="32.5" y="{cy_ - 22}" width="{W - 65}" height="44" rx="22" fill="#16181B" stroke="{LINE}"/>'
+    body += (f'<rect x="32.5" y="{cy_ - 22}" width="{W - 65}" height="44" rx="22" fill="{BG2}" stroke="{LINE}"/>'
              f'<path d="M56 {cy_ - 6}v12M50 {cy_}h12" stroke="{MUTE}" stroke-width="1.8" stroke-linecap="round"/>'
              f'<text x="80" y="{cy_ + 4.5}" class="m" font-size="13" fill="{MUTE}">{esc(hint)}</text>'
              f'<rect x="{84 + tw("mo", hint, 13):.0f}" y="{cy_ - 8}" width="2" height="16" fill="{TEXT}" class="blink"/>'
@@ -567,8 +567,8 @@ TOOLKIT = [
     ("Frontend", BUTTER, ["React", "Next.js", "Redux", "Tailwind", "Bootstrap", "Vite"]),
     ("Backend", SAGE, ["Node.js", "Express", "FastAPI", "REST APIs", "Auth"]),
     ("Data", BLUSH, ["MongoDB", "MySQL", "PostgreSQL", "Prisma", "Firebase"]),
-    ("Tools", "#C9B8FF", ["Git", "GitHub", "Docker", "Vercel", "Figma", "VS Code"]),
-    ("AI & More", "#7FD6E8", ["Claude", "Gemini", "Ollama", "Three.js", "Tauri"]),
+    ("Tools", "#A5B4FC", ["Git", "GitHub", "Docker", "Vercel", "Figma", "VS Code"]),
+    ("AI & More", "#67E8F9", ["Claude", "Gemini", "Ollama", "Three.js", "Tauri"]),
 ]
 
 
@@ -618,7 +618,7 @@ def stack(lock=None):
         f'<radialGradient id="ng{c}"><stop offset="0" stop-color="{col}" stop-opacity="1"/><stop offset=".3" stop-color="{col}" stop-opacity=".6"/>'
         f'<stop offset="1" stop-color="{col}" stop-opacity="0"/></radialGradient>' for c, (_, col, _) in enumerate(TOOLKIT))
     defs += (f'<radialGradient id="fog" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#fff" stop-opacity=".07"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>'
-             f'<radialGradient id="core" cx=".4" cy=".35" r=".7"><stop offset="0" stop-color="#3A2A1E"/><stop offset="1" stop-color="{BG}"/></radialGradient>'
+             f'<radialGradient id="core" cx=".4" cy=".35" r=".7"><stop offset="0" stop-color="#162B4D"/><stop offset="1" stop-color="{BG}"/></radialGradient>'
              f'<radialGradient id="aura"><stop offset="0" stop-color="{TANG}" stop-opacity=".30"/><stop offset=".5" stop-color="{BUTTER}" stop-opacity=".08"/><stop offset="1" stop-color="{TANG}" stop-opacity="0"/></radialGradient>'
              f'<linearGradient id="ttl" x1="0" x2="1"><stop offset="0" stop-color="{TANG}"/><stop offset=".5" stop-color="{BUTTER}"/><stop offset="1" stop-color="{SAGE}"/></linearGradient></defs>')
 
@@ -658,7 +658,7 @@ def stack(lock=None):
                   f'<g opacity="{.5 + .5 * dp[0]:.2f}"' + (f' class="hit" data-c="{c}"' if live else "") + '>' + anim("opacity", [f"{.5 + .5 * d:.2f}" for d in dp], DUR)
                   + (f'<circle r="24" fill="transparent"/>' if live else "")
                   + f'<circle r="20" fill="url(#ng{c})" class="gl gl{c}"/><circle r="2.8" fill="#E9E4DC"/><circle r="5" fill="{col}" class="gl cr{c}"/><circle r="2.2" fill="#fff" class="cr{c}"/>'
-                    f'<text y="-15" text-anchor="middle" class="b lb{c}" font-weight="700" font-size="16.5" fill="#BDB7AE" stroke="{BG}" stroke-width="3.5" paint-order="stroke" stroke-linejoin="round">{esc(lab)}</text></g></g>')
+                    f'<text y="-15" text-anchor="middle" class="b lb{c}" font-weight="700" font-size="16.5" fill="#B1BAC4" stroke="{BG}" stroke-width="3.5" paint-order="stroke" stroke-linejoin="round">{esc(lab)}</text></g></g>')
     body += f'<g class="fade" style="animation-delay:.6s">{stars}</g>'
     # left: title + category index, highlighted in turn with its stars
     body += (f'<text x="40" y="74" class="m fade" font-size="12" letter-spacing="1" fill="{DIM}">(03)</text>'
@@ -682,7 +682,7 @@ def stack(lock=None):
         post = f"{min(100, a1 + e):.2f}%,100%" if c < k - 1 else "100%"
         kf = lambda nm, off, on: (f"@keyframes {nm}{c}{{{pre}{{{off}}}{a0 + e:.2f}%,{a1 - e:.2f}%{{{on}}}{post}{{{off}}}}}" if c else
                                   f"@keyframes {nm}{c}{{0%,{a1 - e:.2f}%{{{on}}}{a1 + e:.2f}%,{100 - e:.2f}%{{{off}}}100%{{{on}}}}}")
-        states = [("rw", f"fill:{MUTE}", f"fill:{col}"), ("lb", "fill:#BDB7AE", f"fill:{col}"),
+        states = [("rw", f"fill:{MUTE}", f"fill:{col}"), ("lb", "fill:#B1BAC4", f"fill:{col}"),
                   ("gl", "transform:scale(.3);opacity:0", "transform:scale(2.4);opacity:1"),
                   ("cr", "opacity:0;transform:scale(.4)", "opacity:1;transform:scale(1)"),
                   ("dt", "transform:scale(.3);opacity:0", "transform:scale(2.4);opacity:1"),
@@ -758,7 +758,7 @@ def stats_card(st):
     score = min(100, st["commits"] / 10 + st["stars"] * 1.5 + st["prs"] * 2 + st["followers"] * .4 + st["contributed"] * 2)
     grade = "S" if score >= 95 else "A+" if score >= 80 else "A" if score >= 65 else "A-" if score >= 50 else "B+" if score >= 35 else "B"
     rows = [("Stars", st["stars"], BUTTER), ("Commits", st["commits"], TANG), ("PRs", st["prs"], SAGE),
-            ("Issues", st["issues"], BLUSH), ("Contrib.", st["contributed"], "#C9B8FF")]
+            ("Issues", st["issues"], BLUSH), ("Contrib.", st["contributed"], "#A5B4FC")]
     body = card(W, H, f"{NAME.split()[0]}’s GitHub Stats")
     mxl = max(math.log10(v + 1) for _, v, _ in rows) or 1
     base = 312
@@ -965,7 +965,7 @@ def activity(st):
     for i in range(len(pts) - 1):
         (xa, ya), (xb, yb) = pts[i], pts[i + 1]
         hgt = (vals[i] + vals[i + 1]) / 2 / mx
-        col = (shade(BUTTER, .35 + .65 * hgt) if hgt < .5 else shade(TANG, .6 + .4 * hgt)) if hgt > 0 else "#24272B"
+        col = (shade(BUTTER, .35 + .65 * hgt) if hgt < .5 else shade(TANG, .6 + .4 * hgt)) if hgt > 0 else "#161B22"
         roofs += f'<path d="{poly([(xa, ya), (xb, yb), (xb + dx, yb + dy), (xa + dx, ya + dy)])}" fill="{col}" stroke="{BG}" stroke-width=".6"/>'
     front = "M" + "L".join(f"{x:.1f} {y:.1f}" for x, y in pts) + f"L{x1} {y1}L{x0} {y1}Z"
     side = poly([pts[-1], (pts[-1][0] + dx, pts[-1][1] + dy), (x1 + dx, y1 + dy), (x1, y1)])
@@ -1079,7 +1079,7 @@ def achievements(achs, sample):
 def glass(uid, x, y, w, h, col, rx=10, delay=0.0):
     return (f'<defs><radialGradient id="gg{uid}" cx="1" cy="0" r="1"><stop offset="0" stop-color="{col}" stop-opacity=".20"/>'
             f'<stop offset=".55" stop-color="{col}" stop-opacity=".04"/><stop offset="1" stop-color="{col}" stop-opacity="0"/></radialGradient>'
-            f'<linearGradient id="gs{uid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1B1D21"/><stop offset="1" stop-color="#131417"/></linearGradient>'
+            f'<linearGradient id="gs{uid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#161B22"/><stop offset="1" stop-color="#0F141C"/></linearGradient>'
             f'<clipPath id="gc{uid}"><rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" rx="{rx}"/></clipPath></defs>'
             f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" rx="{rx}" fill="url(#gs{uid})"/>'
             f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" rx="{rx}" fill="url(#gg{uid})"/>'

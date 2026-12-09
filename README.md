@@ -48,7 +48,7 @@
 </p>
 
 <p align="center">
-  <img src="https://komarev.com/ghpvc/?username=maruf-ahamed-fardin&label=PROFILE%20VIEWS&color=FF8A3D&style=flat-square" alt="Profile views" />
+  <img src="https://komarev.com/ghpvc/?username=maruf-ahamed-fardin&label=PROFILE%20VIEWS&color=1F6FEB&style=flat-square" alt="Profile views" />
 </p>
 
 <p align="center">
