@@ -170,7 +170,7 @@ def load_stats():
       repositoriesContributedTo(contributionTypes:[COMMIT,PULL_REQUEST,ISSUE]){totalCount}
       pullRequests{totalCount} issues{totalCount}
       repositories(ownerAffiliations:OWNER,first:100,isFork:false,privacy:PUBLIC,orderBy:{field:PUSHED_AT,direction:DESC}){totalCount
-        nodes{stargazerCount languages(first:8,orderBy:{field:SIZE,direction:DESC}){edges{size node{name color}}}}}
+        nodes{stargazerCount homepageUrl languages(first:8,orderBy:{field:SIZE,direction:DESC}){edges{size node{name color}}}}}
       contributionsCollection{totalCommitContributions restrictedContributionsCount
         contributionCalendar{totalContributions weeks{contributionDays{date contributionCount}}}}}}"""
     try:
@@ -190,7 +190,8 @@ def load_stats():
                     repos=u["repositories"]["totalCount"], stars=sum(n["stargazerCount"] for n in u["repositories"]["nodes"]),
                     followers=u["followers"]["totalCount"], contributed=u["repositoriesContributedTo"]["totalCount"],
                     years=max(1, (dt.date.today() - dt.date.fromisoformat(u["createdAt"][:10])).days // 365),
-                    langs=sorted(((k, v[0], v[1]) for k, v in langs.items()), key=lambda x: -x[1]), sample=False)
+                    langs=sorted(((k, v[0], v[1]) for k, v in langs.items()), key=lambda x: -x[1]),
+                    live=sum(1 for n in u["repositories"]["nodes"] if n["homepageUrl"]), yearly=True, sample=False)
     except Exception as e:
         print(f"  stats: GraphQL unavailable ({type(e).__name__}) — trying public API")
     try:
@@ -821,90 +822,124 @@ svg.addEventListener('click', () => { locked = null; startTour(); });
     print(f"  toolkit.html                 {len(page) / 1024:7.1f} KB  (interactive)")
 
 
-# ─────────── 04 · STATS in 3D + 3D language donut ───────────
-def iso_bar(x, y, w, d, h, col):
-    """isometric prism standing on (x, y) — returns left, right and top faces"""
-    a = [(x, y), (x + w, y + w * .5), (x + w, y + w * .5 - h), (x, y - h)]
-    b = [(x + w, y + w * .5), (x + w + d, y + w * .5 - d * .5), (x + w + d, y + w * .5 - d * .5 - h), (x + w, y + w * .5 - h)]
-    t = [(x, y - h), (x + w, y + w * .5 - h), (x + w + d, y + w * .5 - d * .5 - h), (x + d, y - d * .5 - h)]
-    return (f'<path d="{poly(a)}" fill="{shade(col, .62)}"/><path d="{poly(b)}" fill="{shade(col, .42)}"/>'
-            f'<path d="{poly(t)}" fill="{shade(col, 1.15)}"/>')
+# ─────────── shared look of the stats / languages / activity / right-now / repo cards ───────────
+# These cards are drawn in real README pixels (1012 wide, or 498 for the side-by-side pairs), so 8 here is 8px.
+TILE, EDGE, SOFT, BODY = "#10151C", "#232A33", "#98A3B0", "#B7C0CB"
+BLUE, GREEN, GOLD, VIOLET, CORAL, CYAN = "#58A6FF", "#4ADE94", "#FFC24B", "#B69CFF", "#FF8A65", "#4FD8F0"
+
+GLYPHS = {  # 24px line icons
+    "commit": '<circle cx="12" cy="12" r="4"/><path d="M2 12h6M16 12h6"/>',
+    "pr": '<circle cx="6" cy="5" r="2.6"/><circle cx="6" cy="19" r="2.6"/><circle cx="18" cy="19" r="2.6"/><path d="M6 7.6v8.8M18 16.4V9a4 4 0 0 0-4-4h-3M13.5 2.5L11 5l2.5 2.5"/>',
+    "star": '<path d="M12 3l2.8 5.8 6.2.9-4.5 4.4 1.1 6.3L12 17.4l-5.6 3 1.1-6.3L3 9.7l6.2-.9z"/>',
+    "code": '<path d="M8 6l-6 6 6 6M16 6l6 6-6 6"/>',
+    "pulse": '<path d="M2 12h4l3-8 5 16 3-8h5"/>',
+    "bolt": '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>',
+    "flame": '<path d="M12 2c1 4 6 6 6 12a6 6 0 0 1-12 0c0-2 1-3.5 2-4.5 0 2 1 3 2 3 1.5-3 0-6 2-10.5z"/>',
+    "nodes": '<rect x="8.5" y="2" width="7" height="6" rx="1.5"/><rect x="2" y="16" width="7" height="6" rx="1.5"/><rect x="15" y="16" width="7" height="6" rx="1.5"/><path d="M12 8v4M5.5 16v-4h13v4"/>',
+    "server": '<rect x="3" y="3" width="18" height="7" rx="2"/><rect x="3" y="14" width="18" height="7" rx="2"/><path d="M7 6.5h.01M7 17.5h.01"/>',
+    "spark": '<path d="M12 3l2 7 7 2-7 2-2 7-2-7-7-2 7-2z"/>',
+    "arrow": '<path d="M6 18L18 6M8 6h10v10"/>',
+}
 
 
+def line_icon(name, x, y, size, col, sw=1.8):
+    return (f'<g transform="translate({x:.1f} {y:.1f}) scale({size / 24:.4f})" stroke="{col}" stroke-width="{sw}" '
+            f'stroke-linecap="round" stroke-linejoin="round">{GLYPHS[name]}</g>')
+
+
+def label(x, y, s, size=15, col=SOFT, wt=500, anchor="start", ls=0.0, extra=""):
+    a = f' text-anchor="{anchor}"' if anchor != "start" else ""
+    sp = f' letter-spacing="{ls:.2f}"' if ls else ""
+    return f'<text x="{x:.1f}" y="{y:.1f}"{a} class="b" font-weight="{wt}" font-size="{size:g}"{sp} fill="{col}"{extra}>{esc(s)}</text>'
+
+
+def tile(w, h, title=None, ico=None, col=BLUE, x=36, y=43):
+    """card background, lit from the top edge, with an icon + title"""
+    s = (f'<defs><linearGradient id="edge" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3F4A58"/>'
+         f'<stop offset=".2" stop-color="{EDGE}"/></linearGradient></defs>'
+         f'<rect x=".5" y=".5" width="{w - 1}" height="{h - 1}" rx="8" fill="{TILE}" stroke="url(#edge)"/>')
+    if title:
+        s += line_icon(ico, x, y - 10, 20, col) + label(x + 31, y + 6, title, 17, TEXT, 700)
+    return s
+
+
+def wrap(key, s, size, width):
+    lines, cur = [], ""
+    for wd in s.split():
+        if cur and tw(key, f"{cur} {wd}", size) > width:
+            lines.append(cur)
+            cur = wd
+        else:
+            cur = f"{cur} {wd}".strip()
+    lines.append(cur)
+    if len(lines) > 1 and " " not in cur:  # never leave one word alone on the last line
+        tighter = wrap(key, s, size, width - 8)
+        return tighter if len(tighter) == len(lines) else lines
+    return lines
+
+
+FLOW_CSS = ".flow{animation:flow 4s linear infinite}@keyframes flow{from{stroke-dashoffset:100}to{stroke-dashoffset:0}}"
+
+
+# ─────────── 04 · STATS beside a git graph + LANGUAGES as 100 ticks ───────────
 def stats_card(st):
-    W, H = 630, 380
-    score = min(100, st["commits"] / 10 + st["stars"] * 1.5 + st["prs"] * 2 + st["followers"] * .4 + st["contributed"] * 2)
-    grade = "S" if score >= 95 else "A+" if score >= 80 else "A" if score >= 65 else "A-" if score >= 50 else "B+" if score >= 35 else "B"
-    rows = [("Stars", st["stars"], BUTTER), ("Commits", st["commits"], TANG), ("PRs", st["prs"], SAGE),
-            ("Issues", st["issues"], BLUSH), ("Contrib.", st["contributed"], "#A5B4FC")]
-    body = card(W, H, f"{NAME.split()[0]}’s GitHub Stats")
-    mxl = max(math.log10(v + 1) for _, v, _ in rows) or 1
-    base = 312
-    floor = poly([(34, base + 4), (34 + 5 * 66, base + 4 + 5 * 66 * 0), (34 + 5 * 66 + 40, base - 16), (74, base - 16)])
-    body += f'<path d="{floor}" fill="{BG2}"/>'
-    for k, (lab, v, col) in enumerate(rows):
-        x = 44 + k * 66
-        h = 26 + 150 * math.log10(v + 1) / mxl
-        body += (f'<g class="bar3" style="animation-delay:{.25 + k * .1:.2f}s">{iso_bar(x, base, 30, 22, h, col)}</g>'
-                 f'<text x="{x + 26}" y="{base - h - 20:.0f}" text-anchor="middle" class="b pop" font-weight="800" font-size="17" fill="{TEXT}" style="animation-delay:{.9 + k * .1:.2f}s">{v:,}</text>'
-                 f'<text x="{x + 26}" y="{base + 40}" text-anchor="middle" class="m" font-size="11" fill="{MUTE}">{lab}</text>')
-    # spinning 3D rank coin
-    gx, gy, r = 500, 196, 66
-    coin = (f'<ellipse cx="{gx}" cy="{gy + 92}" rx="58" ry="10" fill="#000" opacity=".45" class="shadow"/>'
-            f'<g class="coin"><circle cx="{gx}" cy="{gy}" r="{r}" fill="url(#cg)"/><circle cx="{gx}" cy="{gy}" r="{r - 9}" stroke="{shade(BUTTER, .6)}" stroke-width="2"/>'
-            f'<circle cx="{gx}" cy="{gy}" r="{r - 9}" fill="url(#cg2)"/>'
-            f'<text x="{gx}" y="{gy + 17}" text-anchor="middle" class="b" font-weight="800" font-size="48" fill="{INK}">{grade}</text></g>'
-            f'<text x="{gx}" y="{gy + 124}" text-anchor="middle" class="m" font-size="11" letter-spacing="1.5" fill="{DIM}">GITHUB RANK</text>')
-    body += (f'<defs><linearGradient id="cg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="{shade(BUTTER, 1.3)}"/><stop offset=".5" stop-color="{BUTTER}"/><stop offset="1" stop-color="{shade(TANG, .8)}"/></linearGradient>'
-             f'<radialGradient id="cg2" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset=".6" stop-color="#fff" stop-opacity="0"/></radialGradient></defs>' + coin)
-    css = (".bar3{transform-box:fill-box;transform-origin:bottom;animation:b3 1.2s cubic-bezier(.34,1.4,.64,1) both}@keyframes b3{from{transform:scaleY(0)}}"
-           f".coin{{transform-box:view-box;transform-origin:{gx}px {gy}px;animation:coinin 1s .3s cubic-bezier(.34,1.56,.64,1) both,flip 6s 1.5s ease-in-out infinite}}"
-           "@keyframes coinin{from{transform:scale(0)}}@keyframes flip{0%,70%,100%{transform:scaleX(1)}80%{transform:scaleX(.06)}90%{transform:scaleX(1)}}"
-           ".shadow{transform-box:fill-box;transform-origin:center;animation:sh 6s 1.5s ease-in-out infinite}@keyframes sh{0%,70%,100%{transform:scaleX(1)}80%{transform:scaleX(.3)}90%{transform:scaleX(1)}}")
-    doc("04-stats.svg", W, H, body, css, fonts=("b7", "b8", "mo"), pad=7)
+    W, H = 498, 372
+    body = tile(W, H, "GitHub Stats", "commit", GREEN)
+    # decorative git graph: commits travelling down three branches
+    branches = [("M0 0V372", BLUE), ("M0 45C0 90 50 79 50 124V214C50 270 0 259 0 304", VIOLET), ("M50 135C50 169 98 163 98 203V372", GREEN)]
+    g = ""
+    for i, (d, c) in enumerate(branches):
+        g += (f'<path d="{d}" stroke="{c}" stroke-opacity=".45" stroke-width="2"/>'
+              f'<path d="{d}" pathLength="100" stroke="{c}" stroke-width="3" stroke-linecap="round" stroke-dasharray="7 93" class="flow" style="animation-delay:{-i * 1.3:.1f}s"/>')
+    for x, y, c in [(0, 45, BLUE), (50, 126, VIOLET), (0, 169, BLUE), (50, 200, VIOLET), (98, 221, GREEN), (0, 304, BLUE), (98, 295, GREEN)]:
+        g += f'<circle cx="{x}" cy="{y}" r="6" fill="{TILE}" stroke="{c}" stroke-width="2.6"/>'
+    body += f'<g transform="translate(362 0)">{g}</g>'
+    num = f"{st['commits']:,}"
+    size = min(108, 108 * 290 / tw("b5", num, 108, -5))
+    body += label(34, 176, num, round(size, 1), TEXT, 500, ls=-.046 * size)
+    body += label(36, 220, "commits in the last 12 months" if st.get("yearly") else "commits", 16)
+    for k, (v, lab, ic, c) in enumerate([(st["prs"], "pull requests", "pr", VIOLET), (st["stars"], "stars", "star", GOLD)]):
+        y = 291 + k * 41
+        n = f"{v:,}"
+        body += line_icon(ic, 36, y - 21, 23, c) + label(69, y, n, 28, TEXT, 500, ls=-.8) + label(69 + tw("b5", n, 28, -.8) + 10, y - 1, lab, 15.5)
+    doc("04-stats.svg", W, H, body, FLOW_CSS, fonts=("b5", "b7"), pad=6)
+
+
+LANG_ICONS = {"TypeScript": "typescript", "JavaScript": "javascript", "Python": "python", "HTML": "html5", "CSS": "css", "Go": "go",
+              "Java": "openjdk", "C++": "cplusplus", "Dockerfile": "docker", "Solidity": "solidity", "Vue": "vuedotjs"}
 
 
 def langs_card(st):
-    W, H = 630, 380
-    langs = st["langs"][:7]
-    tot = sum(l[1] for l in langs) or 1
-    body = card(W, H, "Most Used Languages")
-    cx, cy, rx, ry, th = 180, 220, 140, 70, 26
-    k_in = .52
-    segs_side, segs_top = "", ""
-    a = -math.pi / 2
-    for k, (n, v, col) in enumerate(langs):
-        a1 = a + 2 * math.pi * v / tot
-        steps = max(3, int((a1 - a) / .08))
-        outer = [(cx + rx * math.cos(a + (a1 - a) * i / steps), cy + ry * math.sin(a + (a1 - a) * i / steps)) for i in range(steps + 1)]
-        inner = [(cx + rx * k_in * math.cos(a + (a1 - a) * i / steps), cy + ry * k_in * math.sin(a + (a1 - a) * i / steps)) for i in range(steps + 1)]
-        top = poly(outer + inner[::-1])
-        # front wall: only where the outer edge faces the viewer (sin > 0)
-        wall = ""
-        lo, hi = max(a, 0), min(a1, math.pi)
-        for (l0, l1) in [(lo, hi), (max(a, 2 * math.pi), min(a1, 3 * math.pi))]:
-            if l1 > l0:
-                s2 = max(2, int((l1 - l0) / .08))
-                edge = [(cx + rx * math.cos(l0 + (l1 - l0) * i / s2), cy + ry * math.sin(l0 + (l1 - l0) * i / s2)) for i in range(s2 + 1)]
-                wall += f'<path d="{poly(edge + [(x, y + th) for x, y in edge[::-1]])}" fill="{shade(col, .55)}"/>'
-        lift = "lift" if k == 0 else ""
-        segs_side += f'<g class="seg {lift}" style="animation-delay:{.2 + k * .12:.2f}s">{wall}</g>'
-        segs_top += f'<g class="seg {lift}" style="animation-delay:{.2 + k * .12:.2f}s"><path d="{top}" fill="{col}" stroke="{BG}" stroke-width="1.5"/></g>'
-        a = a1
-    body += (f'<ellipse cx="{cx}" cy="{cy + th + 16}" rx="{rx + 6}" ry="{ry * .5}" fill="#000" opacity=".4"/>'
-             f'<g>{segs_side}{segs_top}</g>'
-             f'<ellipse cx="{cx}" cy="{cy}" rx="{rx * k_in - 1:.0f}" ry="{ry * k_in - 1:.0f}" fill="{BG}"/>'
-             f'<text x="{cx}" y="{cy + 7}" text-anchor="middle" class="b pop" font-weight="800" font-size="20" fill="{TEXT}" style="animation-delay:1s">{len(st["langs"])} langs</text>')
-    for k, (n, v, col) in enumerate(langs):
-        ly = 110 + k * 36
-        body += (f'<g class="rise" style="animation-delay:{.5 + k * .07:.2f}s"><rect x="372" y="{ly - 13}" width="14" height="14" rx="4" fill="{col}"/>'
-                 f'<text x="396" y="{ly}" class="b" font-weight="500" font-size="16" fill="{TEXT}">{esc(n)}</text>'
-                 f'<text x="{W - 34}" y="{ly}" text-anchor="end" class="m" font-size="13" fill="{MUTE}">{100 * v / tot:.1f}%</text></g>')
+    W, H = 498, 372
+    langs = [(n, v, shade(c, 1.35 if _lum(c) < .32 else 1.18) if _lum(c) < .5 else c) for n, v, c in st["langs"][:7]]
+    tot = sum(v for _, v, _ in langs) or 1
+    body = tile(W, H, "Most Used Languages", "code", CYAN)
+    # one tick per percent; largest remainders make it exactly 100
+    pct = [100 * v / tot for _, v, _ in langs]
+    ticks = [int(p) for p in pct]
+    for k in sorted(range(len(pct)), key=lambda k: ticks[k] - pct[k])[:100 - sum(ticks)]:
+        ticks[k] += 1
+    cols = [c for (_, _, c), t in zip(langs, ticks) for _ in range(t)]
+    for k, c in enumerate(cols):
+        body += f'<rect x="{36 + k * 4.278:.1f}" y="78" width="2.4" height="72" rx="1.2" fill="{c}" class="tick" style="animation-delay:{k * .03 - 4:.2f}s"/>'
+
+    def logo(n, c, x, y, z):
+        if n in LANG_ICONS:
+            return icon(LANG_ICONS[n], x, y, z, c)
+        return (f'<rect x="{x}" y="{y}" width="{z}" height="{z}" rx="{z * .2:.1f}" fill="{c}"/>'
+                + label(x + z / 2, y + z * .71, n[:2], z * .56, INK, 700, "middle"))
+
+    for k, ((n, _, c), p) in enumerate(zip(langs, pct)):
+        if k < 2:
+            y = 196 + k * 38
+            body += logo(n, c, 36, y - 20, 26) + label(75, y, n, 23, TEXT, 500, ls=-.4) + label(W - 36, y, f"{p:.1f}%", 23, c, 500, "end", -.4)
+        else:
+            x, y = 36 + (k - 2) % 2 * 230, 279 + (k - 2) // 2 * 29
+            body += logo(n, c, x, y - 14, 18) + label(x + 28, y, n, 15.5, TEXT) + label(x + 196, y, f"{p:.1f}%", 15, SOFT, 500, "end")
     if st["sample"]:
-        body += f'<text x="{W - 32}" y="{H - 16}" text-anchor="end" class="m" font-size="9" fill="{DIM}">sample data</text>'
-    css = (".seg{animation:seg 1s cubic-bezier(.34,1.56,.64,1) both}@keyframes seg{from{opacity:0;transform:translateY(-40px)}}"
-           ".lift{animation:seg 1s .2s cubic-bezier(.34,1.56,.64,1) both,lift 4s 1.5s ease-in-out infinite}@keyframes lift{0%,100%{transform:none}50%{transform:translateY(-12px)}}")
-    doc("04-languages.svg", W, H, body, css, fonts=("b5", "b8", "mo"), pad=7)
+        body += label(W - 36, 48, "sample data", 13, SOFT, 500, "end")
+    css = ".tick{animation:tick 4s ease-in-out infinite}@keyframes tick{0%,24%,100%{opacity:1}12%{opacity:.35}}"
+    doc("04-languages.svg", W, H, body, css, fonts=("b5", "b7"), pad=6)
 
 
 # ─────────── 05 · STREAK ───────────
@@ -1020,49 +1055,67 @@ def contrib(st):
     doc("06-contributions.svg", W, H, body, css, fonts=("b7", "mo"))
 
 
-# ─────────── 07 · ACTIVITY as a 3D extruded ribbon ───────────
+# ─────────── 07 · ACTIVITY: one bar a day, the best day in gold ───────────
 def activity(st):
-    W, H = 1280, 400
+    W, H = 1012, 476
     days = st["days"][-60:]
     vals = [c for _, c in days]
-    mx = max(vals) or 1
-    x0, x1, y1, ht = 90, W - 110, H - 70, 210
-    dx, dy = 42, -30
-    pts = [(x0 + (x1 - x0) * i / (len(vals) - 1), y1 - ht * v / mx) for i, v in enumerate(vals)]
-    body = card(W, H, "Contribution Activity", "LAST 60 DAYS · 3D")
-    # isometric floor grid
-    for k in range(0, 61, 5):
-        x = x0 + (x1 - x0) * k / 60
-        body += f'<path d="M{x:.0f} {y1}l{dx} {dy}" stroke="{LINE}"/>'
-    for k in range(4):
-        body += f'<path d="M{x0 + dx * k / 3:.0f} {y1 + dy * k / 3:.0f}H{x1 + dx * k / 3:.0f}" stroke="{LINE}"/>'
-    for k in range(1, 5):
-        y = y1 - ht * k / 4
-        body += (f'<path d="M{x0 + dx} {y + dy:.0f}H{x1 + dx}" stroke="{LINE}" stroke-dasharray="3 6"/>'
-                 f'<text x="{x1 + dx + 10}" y="{y + dy + 4:.0f}" class="m" font-size="11" fill="{DIM}">{round(mx * k / 4)}</text>')
-    roofs = ""
-    for i in range(len(pts) - 1):
-        (xa, ya), (xb, yb) = pts[i], pts[i + 1]
-        hgt = (vals[i] + vals[i + 1]) / 2 / mx
-        col = (shade(BUTTER, .35 + .65 * hgt) if hgt < .5 else shade(TANG, .6 + .4 * hgt)) if hgt > 0 else "#161B22"
-        roofs += f'<path d="{poly([(xa, ya), (xb, yb), (xb + dx, yb + dy), (xa + dx, ya + dy)])}" fill="{col}" stroke="{BG}" stroke-width=".6"/>'
-    front = "M" + "L".join(f"{x:.1f} {y:.1f}" for x, y in pts) + f"L{x1} {y1}L{x0} {y1}Z"
-    side = poly([pts[-1], (pts[-1][0] + dx, pts[-1][1] + dy), (x1 + dx, y1 + dy), (x1, y1)])
-    ridge = "M" + "L".join(f"{x:.1f} {y:.1f}" for x, y in pts)
-    body += (f'<defs><linearGradient id="fr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{TANG}" stop-opacity=".55"/>'
-             f'<stop offset="1" stop-color="{TANG}" stop-opacity=".05"/></linearGradient></defs>'
-             f'<g class="up3">{roofs}<path d="{side}" fill="{shade(TANG, .35)}"/><path d="{front}" fill="url(#fr)"/>'
-             f'<path d="{ridge}" stroke="{BUTTER}" stroke-width="2.2" stroke-linejoin="round"/></g>'
-             f'<circle r="7" fill="{TEXT}" stroke="{TANG}" stroke-width="3"><animateMotion path="{ridge}" dur="8s" begin="1.6s" repeatCount="indefinite"/></circle>')
-    for i in range(0, len(days), 7):
-        body += f'<text x="{pts[i][0]:.0f}" y="{y1 + 26}" text-anchor="middle" class="m" font-size="11" fill="{DIM}">{dt.date.fromisoformat(days[i][0]):%d %b}</text>'
-    pk = max(range(len(vals)), key=lambda i: vals[i])
-    px_, py_ = pts[pk]
-    body += (f'<g class="pop" style="animation-delay:1.6s"><path d="M{px_:.0f} {py_ - 8:.0f}V{py_ - 34:.0f}" stroke="{TEXT}" stroke-width="1.2"/>'
-             f'<rect x="{px_ - 46:.0f}" y="{py_ - 62:.0f}" width="92" height="28" rx="8" fill="{TEXT}"/>'
-             f'<text x="{px_:.0f}" y="{py_ - 43:.0f}" text-anchor="middle" class="m" font-size="12" fill="{BG}">peak · {vals[pk]}</text></g>')
-    css = ".up3{transform-box:fill-box;transform-origin:bottom;animation:up3 1.6s .2s cubic-bezier(.34,1.3,.64,1) both}@keyframes up3{from{transform:scaleY(0)}}"
-    doc("07-activity.svg", W, H, body, css, fonts=("b7", "mo"))
+    n, mx, total, active = len(vals), max(vals) or 1, sum(vals), sum(1 for v in vals if v)
+    x0, step, base, ht = 40, 932 / len(vals), 418, 220
+    px = lambda i: x0 + (i + .5) * step
+    top = lambda i: base - ht * vals[i] / mx
+    when = lambda i: (lambda d: f"{d.day} {d:%b}")(dt.date.fromisoformat(days[i][0]))
+    body = tile(W, H, "Contribution Activity", "pulse", CYAN, x=40)
+    body += label(38, 150, f"{total:,}", 96, TEXT, 500, ls=-4.4)
+    b2 = f"{active} of them"
+    lead = f"contributions in the last {n} days,"
+    tx = W - 40 - max(tw("b5", lead, 16), tw("b5", "active on ", 16) + tw("b7", b2, 16))
+    body += label(tx, 128, lead, 16) + label(tx, 151, "active on", 16) + label(tx + tw("b5", "active on ", 16), 151, b2, 16, GREEN, 700)
+    body += (f'<defs><linearGradient id="cool" gradientUnits="userSpaceOnUse" x1="0" y1="{base - ht + 30}" x2="0" y2="{base}"><stop offset="0" stop-color="#7CF5C4"/>'
+             f'<stop offset=".5" stop-color="#2FB8EE"/><stop offset="1" stop-color="{TANG}"/></linearGradient>'
+             f'<linearGradient id="gold" gradientUnits="userSpaceOnUse" x1="0" y1="{base - ht}" x2="0" y2="{base}"><stop offset="0" stop-color="#FFE29A"/><stop offset="1" stop-color="#F08A2C"/></linearGradient></defs>')
+    pk = max(range(n), key=lambda i: vals[i])
+    for i, v in enumerate(vals):
+        if v:
+            h = max(ht * v / mx, 5)
+            body += (f'<rect x="{px(i) - 3.5:.1f}" y="{base - h:.1f}" width="7" height="{h:.1f}" rx="{min(3.5, h / 2):.1f}" fill="url(#{"gold" if i == pk else "cool"})" '
+                     f'class="day" style="animation-delay:{i * .018:.2f}s"/>')
+        else:
+            body += f'<circle cx="{px(i):.1f}" cy="{base - 2.5}" r="2" fill="#4A5563"/>'
+    for i in range(0, n, 7):
+        body += label(px(i) - 3.5, base + 30, when(i), 14)
+
+    def side(i, room):
+        """which side of bar i has room for a label: -1 left, 1 right, 0 neither"""
+        for s in (-1, 1):
+            near = [i + s * k for k in range(1, 2 + int(room / step))]
+            if all(0 <= j < n and top(j) > top(i) + 42 for j in near):
+                return s
+        return 0
+
+    if vals[pk]:
+        s, num = side(pk, 66), str(vals[pk])
+        if s:
+            a, x = ("end" if s < 0 else "start"), px(pk) + s * 13
+            fx = x + s * (tw("b7", num, 17) + 8) - (19 if s < 0 else 0)
+            body += label(x, top(pk) + 16, num, 17, TEXT, 700, a) + label(x, top(pk) + 35, when(pk), 14, SOFT, 500, a) + line_icon("flame", fx, top(pk) + .5, 19, GOLD, 2)
+        else:  # neighbours are just as tall: one line above the bar instead
+            nw = tw("b7", num, 17)
+            wd = 25 + nw + 7 + tw("b5", when(pk), 14)
+            x = min(max(px(pk) - wd / 2, x0), W - 40 - wd)
+            body += line_icon("flame", x, top(pk) - 30, 19, GOLD, 2) + label(x + 25, top(pk) - 14, num, 17, TEXT, 700) + label(x + 32 + nw, top(pk) - 14, when(pk), 14)
+        body += f'<circle cx="{px(pk):.1f}" cy="{top(pk) + 3.5:.1f}" r="7" stroke="{GOLD}" stroke-width="2" class="ring"/>'
+        # the runner-up, when it is far enough from the peak and has room
+        rest = [i for i in range(n) if abs(i - pk) > 9 and vals[i] > mx * .3]
+        if rest:
+            i = max(rest, key=lambda i: vals[i])
+            s = side(i, 46)
+            if s:
+                a, x = ("end" if s < 0 else "start"), px(i) + s * 13
+                body += label(x, top(i) + 16, str(vals[i]), 17, TEXT, 700, a) + label(x, top(i) + 35, when(i), 14, SOFT, 500, a)
+    css = (".day{transform-box:fill-box;transform-origin:bottom;animation:day .9s cubic-bezier(.16,1,.3,1) backwards}@keyframes day{from{transform:scaleY(.02)}}"
+           ".ring{transform-box:fill-box;transform-origin:center;animation:ring 2.2s ease-out infinite}@keyframes ring{from{transform:scale(.6);opacity:1}to{transform:scale(2.4);opacity:0}}")
+    doc("07-activity.svg", W, H, body, css, fonts=("b5", "b7"))
 
 
 # ─────────── 08 · 3D TROPHIES on pedestals ───────────
@@ -1161,85 +1214,130 @@ def achievements(achs, sample):
     doc("09-achievements.svg", W, H, body, css, fonts=("b7", "mo"))
 
 
-# ─────────── dark "glass" tile: hairline border, a corner of accent light, one light tracing the edge ───────────
-def glass(uid, x, y, w, h, col, rx=10, delay=0.0):
-    return (f'<defs><radialGradient id="gg{uid}" cx="1" cy="0" r="1"><stop offset="0" stop-color="{col}" stop-opacity=".20"/>'
-            f'<stop offset=".55" stop-color="{col}" stop-opacity=".04"/><stop offset="1" stop-color="{col}" stop-opacity="0"/></radialGradient>'
-            f'<linearGradient id="gs{uid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#161B22"/><stop offset="1" stop-color="#0F141C"/></linearGradient>'
-            f'<clipPath id="gc{uid}"><rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" rx="{rx}"/></clipPath></defs>'
-            f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" rx="{rx}" fill="url(#gs{uid})"/>'
-            f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" rx="{rx}" fill="url(#gg{uid})"/>'
-            f'<rect x="{x + .5:.1f}" y="{y + .5:.1f}" width="{w - 1:.1f}" height="{h - 1:.1f}" rx="{rx}" stroke="{LINE}"/>'
-            f'<rect x="{x + .5:.1f}" y="{y + .5:.1f}" width="{w - 1:.1f}" height="{h - 1:.1f}" rx="{rx}" stroke="{col}" stroke-width="1.6" stroke-linecap="round" '
-            f'pathLength="100" stroke-dasharray="12 88" class="run" style="animation-delay:{-delay:.1f}s"/>')
-
-
-GLASS_CSS = ".run{animation:run 7s linear infinite}@keyframes run{from{stroke-dashoffset:100}to{stroke-dashoffset:0}}"
-
-
-# ─────────── 10 · RIGHT NOW (minimal glass tiles) ───────────
+# ─────────── 10 · RIGHT NOW: the stack as a running system ───────────
 def coding(st):
-    W, H = 1280, 300
-    P = [("vercel", "Live Deploys", f"{st.get('live', 20)}+", "apps shipped to production", .8, TANG),
-         ("github", "Public Repos", f"{st['repos']}", "projects, built in public", .7, BLUSH),
-         ("react", "Main Stack", "MERN", "+ Next.js & TypeScript", .9, SAGE),
-         ("docker", "Exploring", "Docker", "+ system design & AI-powered dev", .45, BUTTER)]
-    body = card(W, H, "Right Now", "FULL STACK @ SELORAX")
-    w = (W - 64 - 3 * 16) / 4
-    for k, (slug, name, num, lab, fr, col) in enumerate(P):
-        x = 32 + k * (w + 16)
-        body += (f'<g class="rise" style="animation-delay:{.15 + k * .1:.2f}s">{glass(k, x, 78, w, 196, col, delay=k * 1.7)}'
-                 f'<g clip-path="url(#gc{k})" opacity=".07" transform="rotate(-14 {x + w - 50:.0f} 200)">{icon(slug, round(x + w - 118), 128, 132, col)}</g>'
-                 f'<rect x="{x + 20:.0f}" y="98" width="42" height="42" rx="12" fill="{BG}" stroke="{col}" stroke-opacity=".45"/>{icon(slug, round(x + 30), 108, 22, col)}'
-                 f'<text x="{x + 76:.0f}" y="118" class="m" font-size="11" letter-spacing="1.4" fill="{col}">{k + 1:02d}</text>'
-                 f'<text x="{x + 76:.0f}" y="136" class="b" font-weight="700" font-size="16" fill="{TEXT}">{name}</text>'
-                 f'<text x="{x + 20:.0f}" y="212" class="b" font-weight="800" font-size="52" letter-spacing="-2" fill="{TEXT}">{num}</text>'
-                 f'<text x="{x + 22:.0f}" y="235" class="m" font-size="12" fill="{MUTE}">{esc(lab)}</text>'
-                 f'<rect x="{x + 20:.0f}" y="252" width="{w - 40:.0f}" height="3" rx="1.5" fill="{LINE}"/>'
-                 f'<rect x="{x + 20:.0f}" y="252" width="{(w - 40) * fr:.0f}" height="3" rx="1.5" fill="{col}" class="grow" style="animation-delay:{.6 + k * .1:.2f}s"/>'
-                 f'<circle cx="{x + 20 + (w - 40) * fr:.0f}" cy="253.5" r="4" fill="{col}" class="breathe"/></g>')
-    doc("10-coding.svg", W, H, body, GLASS_CSS, fonts=("b7", "b8", "mo"))
+    W, H = 1012, 368
+    body = tile(W, H, "Right Now", "bolt", GOLD, x=40) + label(W - 40, 49, "Full stack at Selorax", 16.5, SOFT, 500, "end")
+
+    def wire(x, y, w, c, delay):
+        return (f'<path d="M{x} {y}h{w}" stroke="{c}" stroke-opacity=".55" stroke-width="2"/>'
+                f'<circle cx="{x + w / 2}" cy="{y}" r="4.5" fill="{c}" class="go{w}" style="animation-delay:{delay}s"/>')
+
+    # both ends: repos in, deploys out
+    body += icon("github", 40, 124, 26, TEXT) + label(38, 208, str(st["repos"]), 60, TEXT, 500, ls=-2.6) + label(40, 242, "public repos", 15.5)
+    body += icon("vercel", 867, 124, 26, TEXT) + label(865, 208, f"{st.get('live') or 20}+", 60, TEXT, 500, ls=-2.6)
+    body += (f'<circle cx="871" cy="237" r="4" fill="{GREEN}"/><circle cx="871" cy="237" r="4" stroke="{GREEN}" stroke-width="1.5" class="live"/>'
+             + label(883, 242, "live deploys", 15.5))
+    body += wire(146, 184, 34, BLUE, 0) + wire(824, 184, 34, GREEN, 1.5)
+    # Docker is dashed: still being explored
+    body += f'<rect x="191" y="81" width="622" height="206" rx="8" stroke="#5C8DF0" stroke-width="1.6" stroke-dasharray="7 6" class="dash"/>'
+    body += label(210, 115, "Main stack:", 15.5) + label(210 + tw("b5", "Main stack: ", 15.5), 115, "MERN", 15.5, TEXT, 700)
+    dw = tw("b7", "Docker", 15.5)
+    ex = 794 - dw - tw("b5", "Exploring: ", 15.5)
+    body += label(794, 115, "Docker", 15.5, TEXT, 700, "end") + label(ex, 115, "Exploring:", 15.5) + icon("docker", round(ex - 34), 98, 24, "#6E9BFF")
+    nodes = [(("react", "nextdotjs", "typescript"), "React", "Next.js, TypeScript", "#61DAFB", "#10232E"),
+             (("nodedotjs", "express"), "Node.js", "Express", "#7BC96F", "#15261C"),
+             (("mongodb",), "MongoDB", "Database", "#4DB6A0", "#112724")]
+    for k, (ics, name, sub, c, bg) in enumerate(nodes):
+        x = 210 + k * 203
+        body += (f'<rect x="{x}" y="138" width="178" height="130" rx="8" fill="{bg}" stroke="{c}" stroke-opacity=".4" stroke-width="1.5"/>'
+                 f'<rect x="{x}" y="138" width="178" height="130" rx="8" stroke="{c}" stroke-width="2" opacity="0" class="on" style="animation-delay:{k * .5}s"/>'
+                 + "".join(icon(s, x + 18 + i * 44, 157, 32) for i, s in enumerate(ics))
+                 + label(x + 18, 225, name, 20, TEXT, 500, ls=-.3) + label(x + 18, 247, sub, 14.5, "#A9B4C0"))
+        if k < 2:
+            body += wire(x + 178, 203, 25, c, .5 + k * .5)
+    x = 40
+    for ic, c, s in [("nodes", VIOLET, "System design"), ("server", CYAN, "Backend architecture"), ("spark", CORAL, "AI-powered development")]:
+        body += line_icon(ic, x, 315, 20, c) + label(x + 29, 331, s, 16, BODY)
+        x += 29 + tw("b5", s, 16) + 32
+    body += label(W - 40, 331, "Open to collabs!", 16, GREEN, 700, "end")
+    css = (".dash{animation:dash 1.6s linear infinite}@keyframes dash{to{stroke-dashoffset:-13}}"
+           + "".join(f".go{w}{{animation:go{w} 2s linear infinite}}@keyframes go{w}{{from{{transform:translateX(-{w / 2}px);opacity:0}}20%,80%{{opacity:1}}to{{transform:translateX({w / 2}px);opacity:0}}}}" for w in (34, 25))
+           + ".on{animation:on 2s ease-in-out infinite}@keyframes on{0%,40%,100%{opacity:0}15%{opacity:1}}"
+           ".live{transform-box:fill-box;transform-origin:center;animation:live 1.8s ease-out infinite}@keyframes live{from{transform:scale(1);opacity:.9}to{transform:scale(2.8);opacity:0}}")
+    doc("10-coding.svg", W, H, body, css, fonts=("b5", "b7"))
 
 
-# ─────────── 11 · PINNED-STYLE REPO CARDS (minimal glass) ───────────
+# ─────────── 11 · REPO CARDS: each with its own colour and moving artwork (120 × 160) ───────────
+# "গল্প" (story), outlined from Noto Serif Bengali SemiBold (OFL) so it needs no font; 1 unit = 1em, centred on x = 0
+GOLPO = "M-0.133 0.031 -0.203 -0.002L-0.203 -0.408L-0.188 -0.345C-0.213 -0.396 -0.237 -0.435 -0.261 -0.463 -0.285 -0.491 -0.308 -0.511 -0.330 -0.521 -0.353 -0.532 -0.376 -0.538 -0.399 -0.538 -0.415 -0.538 -0.432 -0.534 -0.448 -0.526 -0.464 -0.519 -0.479 -0.507 -0.493 -0.492 -0.507 -0.476 -0.521 -0.456 -0.532 -0.432L-0.552 -0.452C-0.540 -0.459 -0.525 -0.465 -0.508 -0.472 -0.490 -0.479 -0.468 -0.482 -0.444 -0.482 -0.404 -0.482 -0.373 -0.469 -0.351 -0.444 -0.328 -0.419 -0.317 -0.389 -0.317 -0.353 -0.317 -0.327 -0.323 -0.302 -0.333 -0.278 -0.343 -0.254 -0.360 -0.231 -0.384 -0.210 -0.407 -0.188 -0.438 -0.167 -0.478 -0.146L-0.547 -0.258C-0.501 -0.273 -0.466 -0.290 -0.441 -0.309 -0.416 -0.327 -0.403 -0.347 -0.403 -0.369 -0.403 -0.385 -0.408 -0.397 -0.418 -0.406 -0.427 -0.415 -0.441 -0.419 -0.459 -0.419 -0.480 -0.419 -0.501 -0.414 -0.522 -0.405 -0.542 -0.396 -0.563 -0.383 -0.584 -0.367L-0.668 -0.450C-0.633 -0.514 -0.596 -0.560 -0.554 -0.589 -0.512 -0.618 -0.469 -0.632 -0.425 -0.632 -0.395 -0.632 -0.365 -0.625 -0.337 -0.611 -0.309 -0.597 -0.282 -0.575 -0.256 -0.545 -0.230 -0.515 -0.206 -0.476 -0.183 -0.429L-0.194 -0.428C-0.196 -0.443 -0.197 -0.459 -0.198 -0.476 -0.200 -0.493 -0.201 -0.511 -0.202 -0.529 -0.202 -0.547 -0.203 -0.564 -0.203 -0.581L-0.203 -0.705L-0.196 -0.707 -0.138 -0.673 -0.131 -0.622L-0.054 -0.622L-0.015 -0.558L-0.127 -0.558L-0.127 0.030L-0.133 0.031ZM0.545 0.243 0.489 0.207C0.473 0.143 0.453 0.090 0.430 0.049 0.408 0.008 0.384 -0.023 0.359 -0.044 0.334 -0.064 0.309 -0.074 0.284 -0.074 0.270 -0.074 0.257 -0.071 0.243 -0.065 0.230 -0.059 0.218 -0.050 0.205 -0.037 0.193 -0.025 0.182 -0.010 0.172 0.009L0.118 -0.007C0.125 -0.014 0.136 -0.019 0.149 -0.023 0.162 -0.027 0.175 -0.029 0.188 -0.029 0.212 -0.029 0.231 -0.023 0.246 -0.010 0.262 0.003 0.269 0.022 0.269 0.049 0.269 0.062 0.267 0.075 0.263 0.087 0.259 0.099 0.254 0.110 0.248 0.121L0.231 0.095 0.386 -0.053 0.455 0.027 0.241 0.221 0.166 0.139C0.176 0.134 0.185 0.128 0.193 0.121 0.201 0.115 0.208 0.108 0.213 0.100 0.218 0.092 0.220 0.083 0.220 0.073 0.220 0.060 0.216 0.050 0.208 0.044 0.200 0.038 0.190 0.035 0.179 0.035 0.166 0.035 0.154 0.038 0.142 0.042 0.131 0.048 0.121 0.054 0.112 0.062L0.032 -0.017C0.053 -0.052 0.077 -0.080 0.103 -0.101 0.129 -0.122 0.155 -0.138 0.181 -0.148 0.207 -0.158 0.231 -0.163 0.252 -0.163 0.289 -0.163 0.323 -0.154 0.354 -0.135 0.385 -0.117 0.413 -0.090 0.437 -0.054 0.462 -0.018 0.483 0.028 0.500 0.083L0.491 0.104C0.489 0.082 0.486 0.060 0.483 0.038 0.481 0.017 0.479 -0.005 0.477 -0.027 0.475 -0.049 0.474 -0.071 0.474 -0.092L0.474 -0.326L0.483 -0.266C0.471 -0.315 0.456 -0.349 0.440 -0.368 0.424 -0.387 0.406 -0.397 0.386 -0.397 0.369 -0.397 0.355 -0.390 0.343 -0.375 0.332 -0.360 0.327 -0.337 0.327 -0.304L0.299 -0.313C0.288 -0.344 0.271 -0.367 0.247 -0.382 0.224 -0.397 0.198 -0.405 0.168 -0.405 0.135 -0.405 0.110 -0.397 0.092 -0.382 0.074 -0.366 0.065 -0.345 0.065 -0.318 0.065 -0.302 0.068 -0.289 0.073 -0.277 0.078 -0.266 0.085 -0.258 0.094 -0.252 0.104 -0.246 0.114 -0.243 0.125 -0.243 0.130 -0.243 0.135 -0.243 0.141 -0.244 0.147 -0.245 0.152 -0.245 0.157 -0.246L0.121 -0.208C0.114 -0.215 0.109 -0.224 0.105 -0.233 0.102 -0.242 0.101 -0.252 0.101 -0.263 0.101 -0.287 0.108 -0.306 0.122 -0.319 0.137 -0.332 0.155 -0.339 0.177 -0.339 0.202 -0.339 0.222 -0.331 0.237 -0.316 0.253 -0.300 0.261 -0.279 0.261 -0.253 0.261 -0.225 0.252 -0.203 0.234 -0.187 0.216 -0.171 0.192 -0.163 0.161 -0.163 0.129 -0.163 0.101 -0.170 0.075 -0.185 0.049 -0.200 0.028 -0.222 0.012 -0.250 -0.004 -0.279 -0.011 -0.313 -0.011 -0.354 -0.011 -0.406 0.002 -0.447 0.030 -0.478 0.058 -0.509 0.093 -0.524 0.136 -0.524 0.165 -0.524 0.190 -0.518 0.210 -0.507 0.231 -0.495 0.248 -0.479 0.262 -0.460 0.276 -0.441 0.285 -0.419 0.291 -0.395L0.276 -0.390C0.275 -0.432 0.282 -0.464 0.298 -0.486 0.314 -0.509 0.335 -0.520 0.358 -0.520 0.376 -0.520 0.392 -0.514 0.408 -0.501 0.424 -0.489 0.438 -0.471 0.452 -0.447 0.466 -0.424 0.478 -0.394 0.489 -0.358L0.485 -0.348C0.482 -0.373 0.479 -0.396 0.477 -0.417 0.475 -0.439 0.474 -0.463 0.474 -0.489L0.474 -0.558L-0.041 -0.558L-0.080 -0.622L0.627 -0.622L0.668 -0.558L0.552 -0.558L0.552 0.241L0.545 0.243Z"
+
+
+def art_chat(c, bg):
+    s = "".join(f'<path d="M60 {77 + o * 9}l43 16-43 16-43-16z" fill="{bg}" stroke="{c}" stroke-opacity="{1 if o == 0 else .5}" stroke-width="1.4" class="sheet" style="animation-delay:{o * .12:.2f}s"/>'
+                for o in (4, 3, 2, 1, 0))
+    s += f'<rect x="30" y="30" width="60" height="27" rx="8" fill="{c}"/><path d="M60 62v22" stroke="{c}" stroke-width="1.8" stroke-dasharray="2 5" stroke-linecap="round"/>'
+    return s + "".join(f'<circle cx="{x}" cy="43.5" r="2.8" fill="{bg}" class="typing" style="animation-delay:{j * .18:.2f}s"/>' for j, x in enumerate((49, 60, 71)))
+
+
+def art_story(c, bg):
+    return ("".join(f'<path d="M1 {y}H120" stroke="{c}" stroke-opacity=".2"/>' for y in range(17, 160, 17))
+            + f'<path transform="translate(60 91) scale(56)" d="{GOLPO}" fill="{c}"/>'
+              f'<path d="M22 122H98" pathLength="100" stroke="#FFE7B3" stroke-width="3" stroke-linecap="round" stroke-dasharray="100 100" class="write"/>')
+
+
+def art_team(c, bg):
+    def person(x, y, r, fill):
+        return (f'<circle cx="{x}" cy="{y}" r="{r}" fill="{fill}"/><circle cx="{x}" cy="{y - r * .22:.1f}" r="{r * .3:.1f}" fill="{bg}"/>'
+                f'<path d="M{x - r * .52:.1f} {y + r * .58:.1f}a{r * .52:.1f} {r * .46:.1f} 0 0 1 {r * 1.04:.1f} 0z" fill="{bg}"/>')
+    legs = [f"M60 48V80H{x}V107" for x in (23, 60, 97)]
+    return ("".join(f'<path d="{d}" stroke="{c}" stroke-opacity=".4" stroke-width="1.6"/>' for d in legs)
+            + "".join(f'<path d="{d}" pathLength="100" stroke="{c}" stroke-width="2.6" stroke-linecap="round" stroke-dasharray="12 88" class="flow"/>' for d in legs)
+            + person(60, 47, 18, TEXT) + "".join(person(x, 107, 14.5, c) for x in (23, 60, 97)))
+
+
+def art_voice(c, bg):
+    s = ""
+    for i in range(15):
+        h = 14 + 84 * math.exp(-1.9 * ((i - 7) / 7) ** 2) * (.55 + .45 * abs(math.sin(i * 1.9 + .6)))
+        col = "#F4EFFF" if abs(i - 7) < 2 else c if abs(i - 7) < 5 else shade(c, .7)
+        s += f'<rect x="{58.2 + (i - 7) * 7.3:.1f}" y="{80 - h / 2:.1f}" width="3.6" height="{h:.1f}" rx="1.8" fill="{col}" class="voice" style="animation-delay:{-(i * 7 % 23) / 10:.1f}s"/>'
+    return s
+
+
 REPOS = [
-    ("Alora", "Intelligent conversations for modern business — AI shop assistant with a searchable knowledge base.", "TypeScript", "#3178c6", ["nextdotjs", "postgresql", "tailwindcss", "claude"], TANG),
-    ("Tale-Forge", "Personal AI storytelling platform that learns a Bangla writing style and forges new stories.", "TypeScript", "#3178c6", ["nextdotjs", "fastapi", "postgresql", "docker"], BUTTER),
-    ("Employee-Management-System", "Employee records, HR operations and workforce management in one dashboard.", "TypeScript", "#3178c6", ["nextdotjs", "prisma", "firebase", "tailwindcss"], SAGE),
-    ("Maya", "Voice-first AI desktop companion — live voice calls, screen share, desktop automation, Bangla fluent.", "JavaScript", "#f1e05a", ["tauri", "javascript", "googlegemini", "ollama"], BLUSH),
+    ("Alora", "Intelligent conversations for modern business — AI shop assistant with a searchable knowledge base.",
+     ["nextdotjs", "postgresql", "tailwindcss", "claude"], CORAL, "#190F0D", art_chat),
+    ("Tale-Forge", "Personal AI storytelling platform that learns a Bangla writing style and forges new stories.",
+     ["nextdotjs", "fastapi", "postgresql", "docker"], GOLD, "#1A140A", art_story),
+    ("Employee-Management-System", "Employee records, HR operations and workforce management in one dashboard.",
+     ["nextdotjs", "prisma", "firebase", "tailwindcss"], GREEN, "#0B1912", art_team),
+    ("Maya", "Voice-first AI desktop companion — live voice calls, screen share, desktop automation, Bangla fluent.",
+     ["tauri", "javascript", "googlegemini", "ollama"], VIOLET, "#140F22", art_voice),
 ]
+TECH = {  # label, and a lighter logo colour where the brand one is too dark on this background
+    "nextdotjs": ("Next.js", None), "postgresql": ("PostgreSQL", "#7C9BE8"), "tailwindcss": ("Tailwind", None), "claude": ("Claude", None),
+    "fastapi": ("FastAPI", None), "docker": ("Docker", "#6E9BFF"), "prisma": ("Prisma", "#9AA8FF"), "firebase": ("Firebase", "#FF8A3D"),
+    "tauri": ("Tauri", None), "javascript": ("JavaScript", None), "googlegemini": ("Gemini", "#A9A4FF"), "ollama": ("Ollama", None),
+}
 
 
 def repos():
-    for i, (name, desc, lang, lc, ics, col) in enumerate(REPOS):
-        W, H, GAP = 630, 172, 7
-        lines, cur = [], ""
-        for wd in desc.split():
-            if tw("b5", (cur + " " + wd).strip(), 14.5) > W - 72:
-                lines.append(cur.strip())
-                cur = wd
-            else:
-                cur += " " + wd
-        lines.append(cur.strip())
-        nw = tw("b8", name, 20)
-        body = (glass("r", 0, 0, W, H, col, delay=i * 1.7)
-                + f'<text x="30" y="33" class="m" font-size="11" letter-spacing="1.4" fill="{col}">{i + 1:02d} / REPO</text>'
-                  f'<text x="30" y="60" class="b" font-weight="800" font-size="20" fill="{TEXT}">{esc(name)}</text>'
-                  f'<rect x="{40 + nw:.0f}" y="44" width="54" height="21" rx="10.5" stroke="{LINE}"/>'
-                  f'<text x="{67 + nw:.0f}" y="58.5" text-anchor="middle" class="m" font-size="10.5" fill="{MUTE}">Public</text>'
-                  f'<circle cx="{W - 40}" cy="40" r="15.5" fill="{BG}" stroke="{col}" stroke-opacity=".55"/>'
-                  f'<path d="M{W - 45} 45l10 -10M{W - 42} 35h7v7" stroke="{col}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="nudge"/>')
-        for k, ln in enumerate(lines[:2]):
-            body += f'<text x="30" y="{91 + k * 20}" class="b" font-weight="500" font-size="14.5" fill="{MUTE}">{esc(ln)}</text>'
-        body += (f'<rect x="24.5" y="{H - 43.5}" width="{tw("mo", lang, 12) + 40:.0f}" height="25" rx="12.5" fill="{BG}" stroke="{LINE}"/>'
-                 f'<circle cx="40" cy="{H - 31}" r="4.5" fill="{lc}"/><text x="52" y="{H - 27}" class="m" font-size="12" fill="{TEXT}">{lang}</text>')
-        x = W - 24 - len(ics) * 34 + 6
-        for k, s_ in enumerate(ics):
-            body += (f'<g class="pop" style="animation-delay:{.3 + k * .08:.2f}s"><rect x="{x + .5}" y="{H - 45.5}" width="27" height="27" rx="8" fill="{BG}" stroke="{LINE}"/>'
-                     f'{icon(s_, x + 6, H - 40, 16)}</g>')
-            x += 34
-        css = GLASS_CSS + ".nudge{animation:ng 2.4s ease-in-out infinite}@keyframes ng{0%,60%,100%{transform:none}30%{transform:translate(3px,-3px)}}"
-        doc(f"11-repo-{i + 1}.svg", W, H, body, css, fonts=("b5", "b8", "mo"), pad=GAP)
+    W, H, X = 498, 160, 139
+    css = (FLOW_CSS + ".trace{animation:flow 7s linear infinite}"
+           ".sheet{animation:sheet 3s ease-in-out infinite}@keyframes sheet{50%{transform:translateY(4px)}}"
+           ".typing{animation:typing 1.2s ease-in-out infinite}@keyframes typing{40%{transform:translateY(-4px)}}"
+           ".write{animation:write 4s ease-in-out infinite}@keyframes write{0%{stroke-dashoffset:100}55%,90%{stroke-dashoffset:0}100%{stroke-dashoffset:-100}}"
+           ".voice{transform-box:fill-box;transform-origin:center;animation:voice 2.3s ease-in-out infinite}@keyframes voice{50%{transform:scaleY(.55)}}"
+           ".nudge{animation:nudge 2.6s ease-in-out infinite}@keyframes nudge{30%{transform:translate(3px,-3px)}60%{transform:none}}")
+    for i, (name, desc, ics, col, bg, art) in enumerate(REPOS):
+        body = (tile(W, H) + f'<path d="M121 1H9A8 8 0 0 0 1 9V{H - 9}A8 8 0 0 0 9 {H - 1}H121Z" fill="{bg}"/><path d="M121.5 1V{H - 1}" stroke="{EDGE}"/>'
+                + art(col, bg) + label(X, 38, name, 21, TEXT, 700, ls=-.5)
+                + f'<g class="nudge">{line_icon("arrow", W - 35, 22, 18, col, 2.2)}</g>')
+        for k, ln in enumerate(wrap("b5", desc, 14.5, W - X - 20)[:3]):
+            body += label(X, 63 + k * 20.5, ln, 14.5, BODY)
+        gap = 11
+        size = 13.5
+        need = sum(19 + tw("b5", TECH[s][0], size) for s in ics) + gap * (len(ics) - 1)
+        size *= min(1, (W - X - 16) / need)
+        x = X
+        for s in ics:
+            lab, c = TECH[s]
+            body += icon(s, round(x, 1), H - 33, 14, c) + label(x + 19, H - 21.5, lab, round(size, 1), BODY)
+            x += 19 + tw("b5", lab, size) + gap
+        body += (f'<rect x="1" y="1" width="{W - 2}" height="{H - 2}" rx="7.5" pathLength="100" stroke="{col}" stroke-width="2" stroke-linecap="round" '
+                 f'stroke-dasharray="14 86" class="trace" style="animation-delay:{-i * 1.75:.2f}s"/>')
+        doc(f"11-repo-{i + 1}.svg", W, H, body, css, fonts=("b5", "b7"), pad=6)
 
 
 # ─────────── 12 · CONNECT buttons + footer ───────────
