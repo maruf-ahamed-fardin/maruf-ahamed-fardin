@@ -12,7 +12,7 @@ as subset WOFF data URIs) so it plays inside GitHub's <img> sandbox.
 With GITHUB_TOKEN set (the Action does this) it pulls the real avatar,
 contribution calendar, stats, languages and GitHub achievements.
 """
-import base64, io, json, math, os, random, re, urllib.request, datetime as dt
+import base64, colorsys, io, json, math, os, random, re, urllib.request, datetime as dt
 from collections import deque
 from pathlib import Path
 
@@ -90,7 +90,63 @@ BASE_CSS = """
 REDUCED = "@media (prefers-reduced-motion:reduce){*{animation:none!important}}"
 
 
-def doc(name, w, h, body, css="", fonts=("b7", "mo"), pad=0, write=True):
+# ─────────── light theme: every card is drawn once, in dark, and recoloured for GitHub's light mode ───────────
+LIGHT = dict(p.split(">") for p in """
+0D1117>F6F8FA 10151C>F6F8FA 161B22>FFFFFF 1C2128>E6EBF1 30363D>D1D9E0 232A33>D1D9E0 3F4A58>D1D9E0 2A2D32>D8DEE4 4A5563>B5BFCA 2A2320>E6DFD8
+F0F6FC>1F2328 FFFFFF>1F2328 8B949E>59636E 6E7681>59636E 98A3B0>59636E A9B4C0>59636E B1BAC4>59636E B7C0CB>424A53 D6D2CB>818B98
+1F6FEB>1F6FEB 58A6FF>0969DA 79C0FF>0550AE 0E2A4D>B6D7FF 15488A>6CB0FF 162B4D>DCEBFF
+4ADE94>1A7F37 FFC24B>9A6700 B69CFF>7544D0 FF8A65>D9532C 4FD8F0>086B8A F1E05A>E3B505 F7DF1E>E3B505
+7CF5C4>16A38A 2FB8EE>1C8FDB FFE29A>F5B52E F08A2C>E36F10 FFD45C>FFD45C FF8A3D>FF8A3D F4602A>F4602A
+61DAFB>0A85A8 7BC96F>3C873A 4DB6A0>13806A 10232E>E6F6FC 15261C>EBF7EA 112724>E4F5F0
+190F0D>FFF0EA 1A140A>FFF6DF 0B1912>E8F8EE 140F22>F2EDFF FFE7B3>D29922 F4EFFF>4B2A99 7F6DB2>B9A4EC
+A9A4FF>6C63D9 9AA8FF>4A5BD4 6E9BFF>2468E5 7C9BE8>336791""".split())
+LIGHT_TEXT = {"0D1117": "FFFFFF", "FF8A3D": "BC4C00", "F1E05A": "8F6B00"}  # where lettering needs a different answer than shapes
+
+
+def _contrast(hx, bg="F6F8FA"):
+    def rel(h):
+        c = [int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)]
+        return sum(w * (v / 12.92 if v <= .03928 else ((v + .055) / 1.055) ** 2.4) for w, v in zip((.2126, .7152, .0722), c))
+    return (rel(bg) + .05) / (rel(hx) + .05)
+
+
+def _light_hex(hx, text):
+    hx = hx.upper()
+    if text and hx in LIGHT_TEXT:
+        return LIGHT_TEXT[hx]
+    if hx in LIGHT:
+        return LIGHT[hx]
+    h, l, s = colorsys.rgb_to_hls(*(int(hx[i:i + 2], 16) / 255 for i in (0, 2, 4)))
+    while _contrast(hx) < (4 if text else 3) and l > .05:  # any other colour (languages, logos): darken until it reads on light
+        l -= .02
+        hx = "".join(f"{round(v * 255):02X}" for v in colorsys.hls_to_rgb(h, l, s))
+    return hx
+
+
+def lighten(svg, swap=()):
+    """swap: (dark, light) fragments that are exchanged as they are instead of recoloured, such as the photo"""
+    for k, (dark, _) in enumerate(swap):
+        svg = svg.replace(dark, f"@@{k}@@")
+    svg = (svg.replace('stroke="#fff"', f'stroke="{TEXT}"')                               # constellation lines
+              .replace('fill="#fff" opacity', 'fill="#8C959F" opacity')                    # dust
+              .replace(f'fill="{TEXT}" stroke="none"', 'fill="#0969DA" stroke="none"'))    # own chat bubbles
+
+    def tag(m):
+        text = m[0].startswith(("<text", "<tspan", "<style"))
+        return re.sub(r"#([0-9a-fA-F]{6})\b", lambda c: "#" + _light_hex(c[1], text), m[0])
+    svg = re.sub(r"<style>.*?</style>|<[^>]+>", tag, svg, flags=re.S)
+    for k, (_, light) in enumerate(swap):
+        svg = svg.replace(f"@@{k}@@", light)
+    return svg
+
+
+def save(name, svg, swap=()):
+    (OUT / name).write_text(svg, encoding="utf-8")
+    (OUT / "light").mkdir(exist_ok=True)
+    (OUT / "light" / name).write_text(lighten(svg, swap), encoding="utf-8")
+
+
+def doc(name, w, h, body, css="", fonts=("b7", "mo"), pad=0, write=True, swap=()):
     text = "".join(re.findall(r">([^<>]+)<", body)).replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")
     style = "".join(face(k, text) for k in fonts) + BASE_CSS + css + REDUCED + ("*{animation:none!important}" if STATIC else "")
     if pad:  # transparent margin baked in, so side-by-side cards never touch on GitHub
@@ -100,7 +156,7 @@ def doc(name, w, h, body, css="", fonts=("b7", "mo"), pad=0, write=True):
     svg = (f'<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="{w}" height="{h}" '
            f'viewBox="0 0 {w} {h}" fill="none"><style>{style}</style>{body}</svg>')
     if write:
-        (OUT / name).write_text(svg, encoding="utf-8")
+        save(name, svg, swap)
         print(f"  {name:<28} {len(svg) / 1024:7.1f} KB")
     return svg
 
@@ -302,8 +358,8 @@ def load_achievements():
         return [("pair-extraordinaire", 3), ("pull-shark", 3), ("galaxy-brain", 1), ("quickdraw", 1), ("yolo", 1)], False
 
 
-def _tint_avatar_bg(im):
-    """Replace smooth neutral-gray studio backdrop with a radial theme-blue glow."""
+def _tint_avatar_bg(im, base=BG, glow=TANG):
+    """Replace smooth neutral-gray studio backdrop with a radial glow over the base colour."""
     w, h = im.size
     px = im.load()
     mask = Image.new("L", (w, h), 0)
@@ -329,8 +385,8 @@ def _tint_avatar_bg(im):
                     q.append((nx, ny))
     soft = mask.filter(ImageFilter.MaxFilter(3)).filter(ImageFilter.GaussianBlur(2.2))
     spx = soft.load()
-    bg_c = tuple(int(BG.lstrip("#")[i:i + 2], 16) for i in (0, 2, 4))
-    ac_c = tuple(int(TANG.lstrip("#")[i:i + 2], 16) for i in (0, 2, 4))
+    bg_c = tuple(int(base.lstrip("#")[i:i + 2], 16) for i in (0, 2, 4))
+    ac_c = tuple(int(glow.lstrip("#")[i:i + 2], 16) for i in (0, 2, 4))
     pk = tuple(min(255, int(bg_c[i] + (ac_c[i] - bg_c[i]) * .95)) for i in range(3))
     out = im.copy()
     opx = out.load()
@@ -370,10 +426,12 @@ def load_avatar():
         live = False
     s = min(im.size)
     im = ImageOps.fit(im, (s, s)).resize((440, 440), Image.LANCZOS)
-    im = _tint_avatar_bg(im)
-    b = io.BytesIO()
-    im.save(b, "JPEG", quality=86, optimize=True)
-    return "data:image/jpeg;base64," + base64.b64encode(b.getvalue()).decode(), im, live
+    out = []
+    for tinted in (_tint_avatar_bg(im), _tint_avatar_bg(im, "#D3E6FF", "#9CC8FF")):  # dark mode, light mode
+        b = io.BytesIO()
+        tinted.save(b, "JPEG", quality=86, optimize=True)
+        out.append(("data:image/jpeg;base64," + base64.b64encode(b.getvalue()).decode(), tinted))
+    return out, live
 
 
 def streaks(days):
@@ -406,27 +464,33 @@ def fmt(d):
 # ─────────── 01 · HEADER: photo that assembles itself from pixel tiles ───────────
 def header(st):
     W, H = 1280, 560
-    src, im, live = load_avatar()
+    photos, live = load_avatar()
+    src = photos[0][0]
     cx, cy, R = 300, 288, 150
     D = 14  # seconds per assemble → hold → dissolve loop
     # mosaic tiles sampled from the photo
     N = 24
     cell = 2 * R / N
-    small = im.resize((N, N), Image.BOX)
-    rnd = random.Random(9)
-    tiles = ""
-    for j in range(N):
-        for i in range(N):
-            x, y = cx - R + i * cell, cy - R + j * cell
-            if math.hypot(x + cell / 2 - cx, y + cell / 2 - cy) > R - 1:
-                continue
-            r, g, b = small.getpixel((i, j))
-            d = math.hypot(x + cell / 2 - cx, y + cell / 2 - cy) / R
-            ang = math.atan2(y - cy, x - cx) + rnd.uniform(-.6, .6)
-            dist = rnd.uniform(160, 420)
-            tiles += (f'<rect class="px" x="{x + .7:.1f}" y="{y + .7:.1f}" width="{cell - 1.4:.1f}" height="{cell - 1.4:.1f}" rx="2" '
-                      f'fill="#{r:02X}{g:02X}{b:02X}" style="--dx:{dist * math.cos(ang):.0f}px;--dy:{dist * math.sin(ang):.0f}px;'
-                      f'--r:{rnd.uniform(-220, 220):.0f}deg;animation-delay:{d * .3 + rnd.uniform(0, .12):.2f}s"/>')
+
+    def mosaic(im):
+        small = im.resize((N, N), Image.BOX)
+        rnd = random.Random(9)
+        tiles = ""
+        for j in range(N):
+            for i in range(N):
+                x, y = cx - R + i * cell, cy - R + j * cell
+                if math.hypot(x + cell / 2 - cx, y + cell / 2 - cy) > R - 1:
+                    continue
+                r, g, b = small.getpixel((i, j))
+                d = math.hypot(x + cell / 2 - cx, y + cell / 2 - cy) / R
+                ang = math.atan2(y - cy, x - cx) + rnd.uniform(-.6, .6)
+                dist = rnd.uniform(160, 420)
+                tiles += (f'<rect class="px" x="{x + .7:.1f}" y="{y + .7:.1f}" width="{cell - 1.4:.1f}" height="{cell - 1.4:.1f}" rx="2" '
+                          f'fill="#{r:02X}{g:02X}{b:02X}" style="--dx:{dist * math.cos(ang):.0f}px;--dy:{dist * math.sin(ang):.0f}px;'
+                          f'--r:{rnd.uniform(-220, 220):.0f}deg;animation-delay:{d * .3 + rnd.uniform(0, .12):.2f}s"/>')
+        return tiles
+
+    tiles, light_tiles = (mosaic(im) for _, im in photos)
     days = st["days"][-364:]
     weeks = [sum(c for _, c in days[k * 7:(k + 1) * 7]) for k in range(52)]
     mx = max(weeks) or 1
@@ -513,12 +577,14 @@ def header(st):
     body = card(W, H) + portrait + right
     if not live:
         body += f'<text x="{W - 32}" y="{H - 22}" text-anchor="end" class="m" font-size="9" fill="{DIM}">preview avatar — the GitHub Action embeds your real photo</text>'
-    doc("01-header.svg", W, H, body, css, fonts=("b5", "b8", "mo"))
-    return src
+    faces = (src, photos[1][0])
+    doc("01-header.svg", W, H, body, css, fonts=("b5", "b8", "mo"), swap=[faces, (tiles, light_tiles)])
+    return faces
 
 
 # ─────────── 02 · ABOUT as a live chat (minimal glass bubbles over a dotted, softly lit backdrop) ───────────
-def about(avatar_src):
+def about(faces):
+    avatar_src = faces[0]
     W, H = 1280, 716
     msgs = [
         ("in", "Hey! Quick intro?"),
@@ -595,11 +661,12 @@ def about(avatar_src):
         dots = "".join(f'<circle cx="{dx0 + 21 + i * 12}" cy="{y + 20}" r="3.4" fill="{INK if out else MUTE}" class="dj" style="animation-delay:{i * .15:.2f}s"/>' for i in range(3))
         body += (f'<g class="d{k}"><path d="{bubble(dx0, y, 66, 40, out)}" fill="{fill}" stroke="{stroke}"/>{dots}</g>'
                  f'<g class="m{k}"><path d="{bubble(bx, y, bw, bh, out)}" fill="{fill}" stroke="{stroke}"/>{txts}{extra}</g>')
-        css += (f".d{k}{{opacity:0;animation:d{k} {D}s infinite}}@keyframes d{k}{{0%,{p_dots:.2f}%{{opacity:0}}{p_dots + .5:.2f}%,{p_show - .3:.2f}%{{opacity:1}}{p_show:.2f}%,100%{{opacity:0}}}}"
-                f".m{k}{{opacity:0;transform-box:fill-box;transform-origin:{'right' if out else 'left'} bottom;animation:m{k} {D}s cubic-bezier(.34,1.56,.64,1) infinite}}"
+        css += (f".d{k}{{opacity:0;animation:d{k} {D}s @start@ infinite}}@keyframes d{k}{{0%,{p_dots:.2f}%{{opacity:0}}{p_dots + .5:.2f}%,{p_show - .3:.2f}%{{opacity:1}}{p_show:.2f}%,100%{{opacity:0}}}}"
+                f".m{k}{{transform-box:fill-box;transform-origin:{'right' if out else 'left'} bottom;animation:m{k} {D}s cubic-bezier(.34,1.56,.64,1) @start@ infinite}}"
                 f"@keyframes m{k}{{0%,{p_show:.2f}%{{opacity:0;transform:scale(.6) translateY(10px)}}{p_show + 2.5:.2f}%,93%{{opacity:1;transform:none}}97%,100%{{opacity:0;transform:none}}}}")
         y += bh + 14
         t += 1.1 + len(txt) * .025
+    css = css.replace("@start@", f"{-(p_show + 2.6) / 100 * D:.1f}s")  # open just after the last message lands
     # composer
     cy_ = H - 40
     hint = "Say hi — marufahamedfardin20@gmail.com"
@@ -616,7 +683,7 @@ def about(avatar_src):
             ".s{font-family:'Inst',Georgia,serif}")
     if STATIC:
         css += "".join(f".m{k}{{opacity:1}}" for k in range(len(msgs)))
-    doc("02-about.svg", W, H, body, css, fonts=("b5", "b7", "mo", "si"))
+    doc("02-about.svg", W, H, body, css, fonts=("b5", "b7", "mo", "si"), swap=[faces])
 
 
 # ─────────── 03 · THE TOOLKIT: a rotating 3D constellation of skills ───────────
@@ -838,6 +905,7 @@ GLYPHS = {  # 24px line icons
     "nodes": '<rect x="8.5" y="2" width="7" height="6" rx="1.5"/><rect x="2" y="16" width="7" height="6" rx="1.5"/><rect x="15" y="16" width="7" height="6" rx="1.5"/><path d="M12 8v4M5.5 16v-4h13v4"/>',
     "server": '<rect x="3" y="3" width="18" height="7" rx="2"/><rect x="3" y="14" width="18" height="7" rx="2"/><path d="M7 6.5h.01M7 17.5h.01"/>',
     "spark": '<path d="M12 3l2 7 7 2-7 2-2 7-2-7-7-2 7-2z"/>',
+    "trophy": '<path d="M7 4h10v6a5 5 0 0 1-10 0zM7 6H3.5c0 3 1 5 3.9 5.3M17 6h3.5c0 3-1 5-3.9 5.3M12 15v4M8 20.5h8"/>',
     "arrow": '<path d="M6 18L18 6M8 6h10v10"/>',
 }
 
@@ -942,37 +1010,52 @@ def langs_card(st):
     doc("04-languages.svg", W, H, body, css, fonts=("b5", "b7"), pad=6)
 
 
-# ─────────── 05 · STREAK ───────────
+# ─────────── 05 · STREAK: every day of the record is a tick, and the current streak burns along it ───────────
 def streak_card(st):
-    W, H = 1280, 250
+    W, H = 1012, 250
     days = st["days"][-365:]
     cur, cs, ce, longest, ls, le = streaks(days)
-    body = card(W, H)
-    cols = [(f"{st['total']:,}", "Total Contributions", f"{fmt(days[0][0])} – Present"),
-            (f"{cur}", "Current Streak", f"{fmt(cs)} – {fmt(ce)}" if cur else "start one today"),
-            (f"{longest}", "Longest Streak", f"{fmt(ls)} – {fmt(le)}")]
-    for k, (v, lab, sub) in enumerate(cols):
-        cx = 213 + k * 427
-        if k == 1:
-            C = 2 * math.pi * 60
-            fire, gold = "#FF8A3D", "#FFD45C"
-            body += (f'<circle cx="{cx}" cy="114" r="60" stroke="{BG2}" stroke-width="7"/>'
-                     f'<circle cx="{cx}" cy="114" r="60" stroke="{fire}" stroke-width="7" stroke-linecap="round" stroke-dasharray="{C * max(.03, min(1, cur / max(longest, 1))):.1f} {C:.1f}" '
-                     f'transform="rotate(-90 {cx} 114)" class="arc" style="--c:{C:.1f}px"/>'
-                     f'<g class="flame"><path d="M{cx} 30c10 12 18 20 18 32a18 18 0 0 1 -36 0c0 -8 5 -12 8 -18c2 6 5 8 8 8c0 -8 0 -14 2 -22z" fill="{fire}" stroke="{BG}" stroke-width="5"/>'
-                     f'<path d="M{cx} 50c4 6 8 9 8 14a8 8 0 0 1 -16 0c0 -5 4 -8 8 -14z" fill="{gold}"/></g>'
-                     f'<text x="{cx}" y="132" text-anchor="middle" class="b pop" font-weight="800" font-size="46" fill="{TEXT}" style="animation-delay:.8s">{v}</text>'
-                     f'<text x="{cx}" y="208" text-anchor="middle" class="b" font-weight="700" font-size="18" fill="{fire}">{lab}</text>'
-                     f'<text x="{cx}" y="230" text-anchor="middle" class="m" font-size="12" fill="{DIM}">{sub}</text>')
-        else:
-            body += (f'<g class="rise" style="animation-delay:{.2 + k * .1:.2f}s"><text x="{cx}" y="118" text-anchor="middle" class="b" font-weight="800" font-size="50" letter-spacing="-1.5" fill="{TEXT}">{v}</text>'
-                     f'<text x="{cx}" y="156" text-anchor="middle" class="b" font-weight="700" font-size="18" fill="{TEXT}">{lab}</text>'
-                     f'<text x="{cx}" y="180" text-anchor="middle" class="m" font-size="12" fill="{DIM}">{sub}</text></g>')
-        if k < 2:
-            body += f'<rect x="{cx + 213}" y="50" width="1" height="150" fill="{LINE}"/>'
-    css = (".arc{animation:arc 1.6s .3s cubic-bezier(.16,1,.3,1) both}@keyframes arc{from{stroke-dashoffset:var(--c)}}"
-           ".flame{transform-box:fill-box;transform-origin:bottom;animation:flame 1.2s ease-in-out infinite}@keyframes flame{50%{transform:scale(1.08,.94)}}")
-    doc("05-streak.svg", W, H, body, css, fonts=("b7", "b8", "mo"))
+    fire, gold = "#FF8A3D", "#FFD45C"
+    when = lambda d: (lambda x: f"{x.day} {x:%b}")(dt.date.fromisoformat(d)) if d else "—"
+    span = lambda a, b: when(a) if a == b else f"{when(a)} to {when(b)}"
+    body = tile(W, H)
+    # flame with rising embers
+    embers = "".join(f'<circle cx="{x}" cy="{y}" r="{r}" fill="{gold}" opacity="0" class="ember" style="animation-delay:{d}s"/>'
+                     for x, y, r, d in [(34, 40, 2.2, 0), (62, 34, 1.8, .9), (74, 48, 2.4, 1.6), (45, 26, 1.6, 2.2)])
+    body += (f'<g transform="translate(26 24) scale(1.04)" opacity="{1 if cur else .35}">{embers if cur else ""}'
+             f'<path d="M50 4C56 26 84 38 84 72A34 34 0 0 1 16 72C16 56 24 46 32 36C34 46 38 52 45 54C42 36 42 18 50 4Z" fill="#F4602A" class="f1"/>'
+             f'<path d="M52 38C56 53 71 59 71 78A21 21 0 0 1 29 78C29 68 35 62 40 56C42 62 45 65 49 66C48 56 48 47 52 38Z" fill="{fire}" class="f2"/>'
+             f'<path d="M50 66C53 74 60 78 60 87A10 10 0 0 1 40 87C40 79 46 76 50 66Z" fill="{gold}" class="f3"/></g>')
+    num = str(cur)
+    body += label(130, 122, num, 104, TEXT, 500, ls=-5)
+    x = 130 + tw("b5", num, 104, -5) + 16
+    body += label(x, 92, "Current Streak", 19, fire, 700) + label(x, 116, f"days, {span(cs, ce)}" if cur > 1 else f"day, {when(cs)}" if cur else "start one today", 15.5)
+    # the two totals
+    for x, ic, c, v, lab, sub in [(520, "pulse", CYAN, f"{st['total']:,}", "Total Contributions", f"since {when(days[0][0])}"),
+                                  (772, "trophy", GOLD, str(longest), "Longest Streak", f"days, {span(ls, le)}")]:
+        body += (line_icon(ic, x, 52, 24, c) + label(x + 36, 75, v, 40, TEXT, 500, ls=-1.6)
+                 + label(x + 37, 101, lab, 16, TEXT, 700) + label(x + 37, 123, sub, 15))
+    # one tick per day of the record
+    n = max(longest, 1)
+    step = 932 / n
+    w = min(9, step * .6)
+    gap = (932 - w) / max(n - 1, 1)
+    for i in range(n):
+        lit = i < cur
+        c = f'url(#burn)' if lit else "#2A2320"
+        body += f'<rect x="{40 + i * gap:.1f}" y="164" width="{w:.1f}" height="32" rx="{min(3, w / 2):.1f}" fill="{c}"'
+        body += f' class="lit" style="animation-delay:{i * .12:.2f}s"/>' if lit else "/>"
+    body += (f'<defs><linearGradient id="burn" gradientUnits="userSpaceOnUse" x1="0" y1="164" x2="0" y2="196"><stop offset="0" stop-color="{gold}"/><stop offset="1" stop-color="#F4602A"/></linearGradient></defs>'
+             f'<rect x="40" y="164" width="{w:.1f}" height="32" rx="{min(3, w / 2):.1f}" fill="{gold}" opacity="0" class="run"/>')
+    left = longest - cur
+    body += label(40, 224, f"{left} more {'day' if left == 1 else 'days'} to match the record" if left else "This is the longest streak yet", 15)
+    body += label(W - 40, 224, f"{longest} days", 15, GOLD, 700, "end")
+    css = (".f1,.f2,.f3{transform-box:fill-box;transform-origin:50% 100%}.f1{animation:f1 1.7s ease-in-out infinite}.f2{animation:f2 1.3s ease-in-out infinite}.f3{animation:f1 .9s ease-in-out infinite}"
+           "@keyframes f1{50%{transform:scale(1.04,.95) skewX(2deg)}}@keyframes f2{50%{transform:scale(.95,1.07) skewX(-3deg)}}"
+           ".ember{animation:ember 2.8s ease-out infinite}@keyframes ember{0%{transform:none;opacity:0}15%{opacity:.9}100%{transform:translate(6px,-34px);opacity:0}}"
+           ".lit{animation:lit 2.4s ease-in-out infinite}@keyframes lit{50%{opacity:.65}}"
+           f".run{{animation:run 5s steps({max(n - 1, 1)}) infinite}}@keyframes run{{from{{transform:none;opacity:.6}}to{{transform:translateX({932 - w:.1f}px);opacity:.3}}}}")
+    doc("05-streak.svg", W, H, body, css, fonts=("b5", "b7"))
 
 
 # ─────────── 06 · CONTRIBUTION TETRIS (with a crane that drops the blocks) ───────────
@@ -1359,7 +1442,7 @@ def connect():
         css = ".glow{animation:glow 2.1s ease-in-out infinite}@keyframes glow{0%,100%{opacity:.25}50%{opacity:1}}"
         svg = (f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}" fill="none"><style>'
                + face("b7", lab + "in") + BASE_CSS + css + REDUCED + f"</style>{body}</svg>")
-        (OUT / f"12-link-{i + 1}-{lab.lower()}.svg").write_text(svg, encoding="utf-8")
+        save(f"12-link-{i + 1}-{lab.lower()}.svg", svg)
     W, H = 1280, 110
     msg = "Thanks for stopping by — let’s build something worth shipping."
     wpx = tw("mo", msg, 18)
