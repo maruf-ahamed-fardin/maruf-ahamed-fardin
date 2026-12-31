@@ -1057,21 +1057,27 @@ def contrib(st):
 
 # ─────────── 07 · ACTIVITY: one bar a day, the best day in gold ───────────
 def activity(st):
-    W, H = 1012, 476
+    W, H = 1012, 318
     days = st["days"][-60:]
     vals = [c for _, c in days]
     n, mx, total, active = len(vals), max(vals) or 1, sum(vals), sum(1 for v in vals if v)
-    x0, step, base, ht = 40, 932 / len(vals), 418, 220
+    x0, step, base, ht = 40, 932 / len(vals), 270, 136
     px = lambda i: x0 + (i + .5) * step
     top = lambda i: base - ht * vals[i] / mx
     when = lambda i: (lambda d: f"{d.day} {d:%b}")(dt.date.fromisoformat(days[i][0]))
-    body = tile(W, H, "Contribution Activity", "pulse", CYAN, x=40)
-    body += label(38, 150, f"{total:,}", 96, TEXT, 500, ls=-4.4)
-    b2 = f"{active} of them"
-    lead = f"contributions in the last {n} days,"
-    tx = W - 40 - max(tw("b5", lead, 16), tw("b5", "active on ", 16) + tw("b7", b2, 16))
-    body += label(tx, 128, lead, 16) + label(tx, 151, "active on", 16) + label(tx + tw("b5", "active on ", 16), 151, b2, 16, GREEN, 700)
-    body += (f'<defs><linearGradient id="cool" gradientUnits="userSpaceOnUse" x1="0" y1="{base - ht + 30}" x2="0" y2="{base}"><stop offset="0" stop-color="#7CF5C4"/>'
+    body = tile(W, H, "Contribution Activity", "pulse", CYAN, x=40, y=38)
+    num = f"{total:,}"
+    body += label(38, 109, num, 60, TEXT, 500, ls=-2.6)
+    tx = 38 + tw("b5", num, 60, -2.6) + 18
+
+    def chip(y, lead, s, c):
+        """a line of text ending in a highlighted phrase"""
+        x, w = tx + tw("b5", lead + " ", 16), tw("b7", s, 16)
+        return (label(tx, y, lead, 16) + f'<rect x="{x + 1:.1f}" y="{y - 15.5}" width="{w + 14:.1f}" height="21" rx="4" fill="{c}" fill-opacity=".16"/>'
+                + label(x + 8, y, s, 16, c, 700))
+
+    body += chip(84, "contributions in the last", f"{n} days", CYAN) + chip(109, "active on", f"{active} of them", GREEN)
+    body += (f'<defs><linearGradient id="cool" gradientUnits="userSpaceOnUse" x1="0" y1="{base - ht + 18}" x2="0" y2="{base}"><stop offset="0" stop-color="#7CF5C4"/>'
              f'<stop offset=".5" stop-color="#2FB8EE"/><stop offset="1" stop-color="{TANG}"/></linearGradient>'
              f'<linearGradient id="gold" gradientUnits="userSpaceOnUse" x1="0" y1="{base - ht}" x2="0" y2="{base}"><stop offset="0" stop-color="#FFE29A"/><stop offset="1" stop-color="#F08A2C"/></linearGradient></defs>')
     pk = max(range(n), key=lambda i: vals[i])
@@ -1103,7 +1109,8 @@ def activity(st):
             nw = tw("b7", num, 17)
             wd = 25 + nw + 7 + tw("b5", when(pk), 14)
             x = min(max(px(pk) - wd / 2, x0), W - 40 - wd)
-            body += line_icon("flame", x, top(pk) - 30, 19, GOLD, 2) + label(x + 25, top(pk) - 14, num, 17, TEXT, 700) + label(x + 32 + nw, top(pk) - 14, when(pk), 14)
+            if x > tx + 270:  # further left it would run into the headline; the gold bar speaks for itself
+                body += line_icon("flame", x, top(pk) - 30, 19, GOLD, 2) + label(x + 25, top(pk) - 14, num, 17, TEXT, 700) + label(x + 32 + nw, top(pk) - 14, when(pk), 14)
         body += f'<circle cx="{px(pk):.1f}" cy="{top(pk) + 3.5:.1f}" r="7" stroke="{GOLD}" stroke-width="2" class="ring"/>'
         # the runner-up, when it is far enough from the peak and has room
         rest = [i for i in range(n) if abs(i - pk) > 9 and vals[i] > mx * .3]
@@ -1228,9 +1235,7 @@ def coding(st):
     body += icon("vercel", 867, 124, 26, TEXT) + label(865, 208, f"{st.get('live') or 20}+", 60, TEXT, 500, ls=-2.6)
     body += (f'<circle cx="871" cy="237" r="4" fill="{GREEN}"/><circle cx="871" cy="237" r="4" stroke="{GREEN}" stroke-width="1.5" class="live"/>'
              + label(883, 242, "live deploys", 15.5))
-    body += wire(146, 184, 34, BLUE, 0) + wire(824, 184, 34, GREEN, 1.5)
-    # Docker is dashed: still being explored
-    body += f'<rect x="191" y="81" width="622" height="206" rx="8" stroke="#5C8DF0" stroke-width="1.6" stroke-dasharray="7 6" class="dash"/>'
+    body += wire(151, 203, 50, BLUE, 0) + wire(803, 203, 50, GREEN, 1.5)
     body += label(210, 115, "Main stack:", 15.5) + label(210 + tw("b5", "Main stack: ", 15.5), 115, "MERN", 15.5, TEXT, 700)
     dw = tw("b7", "Docker", 15.5)
     ex = 794 - dw - tw("b5", "Exploring: ", 15.5)
@@ -1251,8 +1256,7 @@ def coding(st):
         body += line_icon(ic, x, 315, 20, c) + label(x + 29, 331, s, 16, BODY)
         x += 29 + tw("b5", s, 16) + 32
     body += label(W - 40, 331, "Open to collabs!", 16, GREEN, 700, "end")
-    css = (".dash{animation:dash 1.6s linear infinite}@keyframes dash{to{stroke-dashoffset:-13}}"
-           + "".join(f".go{w}{{animation:go{w} 2s linear infinite}}@keyframes go{w}{{from{{transform:translateX(-{w / 2}px);opacity:0}}20%,80%{{opacity:1}}to{{transform:translateX({w / 2}px);opacity:0}}}}" for w in (34, 25))
+    css = ("".join(f".go{w}{{animation:go{w} 2s linear infinite}}@keyframes go{w}{{from{{transform:translateX(-{w / 2}px);opacity:0}}20%,80%{{opacity:1}}to{{transform:translateX({w / 2}px);opacity:0}}}}" for w in (50, 25))
            + ".on{animation:on 2s ease-in-out infinite}@keyframes on{0%,40%,100%{opacity:0}15%{opacity:1}}"
            ".live{transform-box:fill-box;transform-origin:center;animation:live 1.8s ease-out infinite}@keyframes live{from{transform:scale(1);opacity:.9}to{transform:scale(2.8);opacity:0}}")
     doc("10-coding.svg", W, H, body, css, fonts=("b5", "b7"))
