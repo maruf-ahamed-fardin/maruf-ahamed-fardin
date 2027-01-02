@@ -30,6 +30,7 @@ jobs:
       - name: Render cards (live avatar + contribution data)
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PROFILE_TOKEN: ${{ secrets.PROFILE_TOKEN }} # optional: your own token, so private commits are counted exactly
         run: python profile/render.py
 
       - name: Commit updated cards

@@ -210,9 +210,19 @@ def poly(pts):
 
 # ─────────── data ───────────
 def gql(q, v):
-    tok = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
-    if not tok:
+    # PROFILE_TOKEN (optional, your own) can see private repos; an expired one must not take the cards down with it
+    toks = [t for t in map(os.environ.get, ("PROFILE_TOKEN", "GITHUB_TOKEN", "GH_TOKEN")) if t]
+    if not toks:
         raise RuntimeError("no token")
+    for tok in toks[:-1]:
+        try:
+            return _gql(q, v, tok)
+        except Exception as e:
+            print(f"  graphql: first token failed ({type(e).__name__}) — trying the next")
+    return _gql(q, v, toks[-1])
+
+
+def _gql(q, v, tok):
     req = urllib.request.Request("https://api.github.com/graphql", data=json.dumps({"query": q, "variables": v}).encode(),
                                  headers={"Authorization": f"bearer {tok}", "Content-Type": "application/json", "User-Agent": "profile-render"})
     out = json.load(urllib.request.urlopen(req, timeout=30))
@@ -221,27 +231,41 @@ def gql(q, v):
     return out["data"]
 
 
+def lifetime(days):
+    """All-time contribution count and the first active day, from (date, count) pairs."""
+    seen = {d: c for d, c in days if c}
+    return dict(lifetime=sum(seen.values()), first=min(seen, default=None))
+
+
 def load_stats():
     q = """query($u:String!){user(login:$u){createdAt followers{totalCount}
       repositoriesContributedTo(contributionTypes:[COMMIT,PULL_REQUEST,ISSUE]){totalCount}
       pullRequests{totalCount} issues{totalCount}
       repositories(ownerAffiliations:OWNER,first:100,isFork:false,privacy:PUBLIC,orderBy:{field:PUSHED_AT,direction:DESC}){totalCount
         nodes{stargazerCount homepageUrl languages(first:8,orderBy:{field:SIZE,direction:DESC}){edges{size node{name color}}}}}
-      contributionsCollection{totalCommitContributions restrictedContributionsCount
+      contributionsCollection{contributionYears totalCommitContributions restrictedContributionsCount
         contributionCalendar{totalContributions weeks{contributionDays{date contributionCount}}}}}}"""
     try:
         u = gql(q, {"u": USER})["user"]
         cc = u["contributionsCollection"]
         days = [(d["date"], d["contributionCount"]) for w in cc["contributionCalendar"]["weeks"] for d in w["contributionDays"]]
+        # the API returns at most one year per query, so lifetime is every active year added up
+        years = cc["contributionYears"]
+        parts = " ".join(f'y{y}:contributionsCollection(from:"{y}-01-01T00:00:00Z",to:"{y}-12-31T23:59:59Z")'
+                         "{contributionCalendar{weeks{contributionDays{date contributionCount}}}}" for y in years)
+        every = gql(f"query($u:String!){{user(login:$u){{{parts}}}}}", {"u": USER})["user"] if years else {}
+        life = lifetime((d["date"], d["contributionCount"]) for y in every.values()
+                        for w in y["contributionCalendar"]["weeks"] for d in w["contributionDays"])
         langs = {}
         for n in u["repositories"]["nodes"]:
             for e in n["languages"]["edges"]:
                 k = e["node"]["name"]
                 langs.setdefault(k, [0, e["node"]["color"] or "#888888"])
                 langs[k][0] += e["size"]
-        print("  stats: live GraphQL")
-        return dict(days=days, total=cc["contributionCalendar"]["totalContributions"],
+        print(f"  stats: live GraphQL — {cc['totalCommitContributions']} commits + {cc['restrictedContributionsCount']} private contributions of unknown type")
+        return dict(days=days, total=cc["contributionCalendar"]["totalContributions"], **life,
                     commits=cc["totalCommitContributions"] + cc["restrictedContributionsCount"],
+                    private=cc["restrictedContributionsCount"],  # may hold PRs and reviews too, so the card says so
                     prs=u["pullRequests"]["totalCount"], issues=u["issues"]["totalCount"],
                     repos=u["repositories"]["totalCount"], stars=sum(n["stargazerCount"] for n in u["repositories"]["nodes"]),
                     followers=u["followers"]["totalCount"], contributed=u["repositoriesContributedTo"]["totalCount"],
@@ -277,24 +301,61 @@ def load_stats():
 
 
 def _get(url, js=True):
-    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 profile-render", "Accept": "application/vnd.github+json"})
+    head = {"User-Agent": "Mozilla/5.0 profile-render", "Accept": "application/vnd.github+json"}
+    tok = os.environ.get("GITHUB_TOKEN")
+    if tok and url.startswith("https://api.github.com/"):  # unauthenticated calls from a shared runner are often rate limited
+        head["Authorization"] = f"bearer {tok}"
+    req = urllib.request.Request(url, headers=head)
     raw = urllib.request.urlopen(req, timeout=30).read().decode("utf-8", "ignore")
     return json.loads(raw) if js else raw
 
 
-def load_public():
-    """No token needed: public REST API + the public contributions calendar page."""
-    u = _get(f"https://api.github.com/users/{USER}")
-    rp = [r for r in _get(f"https://api.github.com/users/{USER}/repos?per_page=100&type=owner") if not r["fork"]]
-    html = _get(f"https://github.com/users/{USER}/contributions", js=False)
+# who I am, as last written by hand; load_profile() replaces it with what the GitHub profile says today
+ME = dict(role="Full Stack Web Developer", company="Selorax", location="Dhaka, Bangladesh", bio=["React · Next.js · Node.js"], repos={})
+
+
+def load_profile():
+    """Role, company, location and bio from the GitHub profile, plus every repo's description and topics."""
+    def clean(s):  # drop what the card fonts cannot draw, such as emoji
+        tw("b5", "", 1), tw("mo", "", 1)
+        ok = _tt["b5"].getBestCmap().keys() & _tt["mo"].getBestCmap().keys()
+        return " ".join("".join(c if ord(c) in ok else " " for c in s or "").split())
+    try:
+        u = _get(f"https://api.github.com/users/{USER}")
+        rp = _get(f"https://api.github.com/users/{USER}/repos?per_page=100&type=owner&sort=pushed")
+        new = dict(company=clean(u["company"]).lstrip("@"), repos={r["name"]: (clean(r["description"]), r.get("topics") or []) for r in rp})
+        if clean(u["location"]):
+            new["location"] = clean(u["location"])
+        bio = [p for p in map(clean, re.split(r"[|\n]", u["bio"] or "")) if p]
+        if bio:  # "Full Stack Web Developer at @selorax | React · Next.js" → role, then the rest
+            new.update(role=re.sub(r"\s+(at\s+|@\s*)@?\S+$", "", bio[0]), bio=bio[1:])
+        ME.update(new)
+        print("  profile: live")
+    except Exception as e:
+        print(f"  profile: as written in render.py ({type(e).__name__})")
+
+
+def _calendar(query=""):
+    """(date, count) for each day on the public contributions page; the last 12 months unless query picks a range."""
+    html = _get(f"https://github.com/users/{USER}/contributions{query}", js=False)
     ids = dict(re.findall(r'data-date="([0-9-]+)" id="(contribution-day-component-[0-9-]+)"', html))
     tips = {m.group(1): m.group(2) for m in re.finditer(r'for="(contribution-day-component-[0-9-]+)"[^>]*>([^<]*)', html)}
     days = []
     for d in sorted(ids):
         m = re.match(r"\s*(\d+) contribution", tips.get(ids[d], ""))
         days.append((d, int(m.group(1)) if m else 0))
+    return days
+
+
+def load_public():
+    """No token needed: public REST API + the public contributions calendar page."""
+    u = _get(f"https://api.github.com/users/{USER}")
+    rp = [r for r in _get(f"https://api.github.com/users/{USER}/repos?per_page=100&type=owner") if not r["fork"]]
+    days = _calendar()
     if len(days) < 300:
         raise RuntimeError("calendar not parsed")
+    life = lifetime(d for y in range(int(u["created_at"][:4]), dt.date.today().year + 1)
+                    for d in _calendar(f"?from={y}-01-01&to={y}-12-31"))
     colors = {"TypeScript": "#3178c6", "JavaScript": "#f1e05a", "HTML": "#e34c26", "CSS": "#663399", "Python": "#3572A5",
               "SCSS": "#c6538c", "Rust": "#dea584", "Swift": "#F05138", "PowerShell": "#012456", "Shell": "#89e051", "Dockerfile": "#384d54", "PLpgSQL": "#336790", "Jupyter Notebook": "#DA5B0B"}
     langs = {}
@@ -302,9 +363,10 @@ def load_public():
         try:
             for k, v in _get(r["languages_url"]).items():
                 langs[k] = langs.get(k, 0) + v
-        except Exception:
-            if r["language"]:
-                langs[r["language"]] = langs.get(r["language"], 0) + max(r["size"], 1) * 1000
+        except Exception:  # a partial count would show wrong percentages, so keep the last complete one
+            old = json.loads(CACHE.read_text(encoding="utf-8"))["langs"] if CACHE.exists() else []
+            langs = {k: v for k, v, _ in old}
+            break
     cnt = lambda q: _get(f"https://api.github.com/search/issues?q={q}+author:{USER}&per_page=1")["total_count"]
     try:
         prs, issues = cnt("type:pr"), cnt("type:issue")
@@ -316,7 +378,7 @@ def load_public():
         commits = sum(c for _, c in days)
     total = sum(c for _, c in days[-365:])
     print("  stats: live public API")
-    return dict(days=days, total=total, commits=commits, prs=prs, issues=issues, repos=len(rp),
+    return dict(days=days, total=total, **life, commits=commits, prs=prs, issues=issues, repos=len(rp),
                 stars=sum(r["stargazers_count"] for r in rp), followers=u["followers"], contributed=0,
                 years=max(1, (dt.date.today() - dt.date.fromisoformat(u["created_at"][:10])).days // 365),
                 langs=sorted(((k, v, colors.get(k, "#888888")) for k, v in langs.items()), key=lambda x: -x[1]),
@@ -529,7 +591,9 @@ def header(st):
     )
     x0 = 610
     NAME_FS = 70 if tw("b8", NAME, 70, -2.5) < W - 60 - x0 else 58
-    roles = ["Full Stack Web Developer", "React · Next.js · Node.js", "Building AI-powered products", "Shipping at Selorax"]
+    at = ME["company"]
+    roles = [ME["role"], *ME["bio"], "Building AI-powered products"] + ([f"Shipping at {at}"] if at else [])
+    roles = [r for r in roles if tw("mo", r, 22) < W - 60 - x0] or ["Building AI-powered products"]
     TD, n = 14, len(roles)
     per = 100 / n
     typing, css_type = "", ""
@@ -548,7 +612,7 @@ def header(st):
     right = (f'<text x="{x0}" y="132" class="m rise" font-size="15" fill="{MUTE}">~/github <tspan fill="{SAGE}">$</tspan> whoami</text>'
              f'<text x="{x0 - 3}" y="212" class="b rise" font-weight="800" font-size="{NAME_FS}" letter-spacing="-2.5" fill="{TEXT}" style="animation-delay:.15s">{NAME}</text>'
              + typing)
-    chips = [("pin", "Dhaka, Bangladesh"), ("cap", "Full Stack Web Developer @ Selorax"), ("bolt", "Learning: System Design · Docker · AI-powered Dev")]
+    chips = [("pin", ME["location"]), ("cap", ME["role"] + (f" @ {at}" if at else "")), ("bolt", "Learning: System Design · Docker · AI-powered Dev")]
     y = 322
     for k, (ic, t) in enumerate(chips):
         if ic == "pin":
@@ -588,7 +652,7 @@ def about(faces):
     W, H = 1280, 716
     msgs = [
         ("in", "Hey! Quick intro?"),
-        ("out", "Hi, I’m Fardin — a Full Stack Web Developer at Selorax, based in Dhaka."),
+        ("out", f"Hi, I’m Fardin — {'an' if ME['role'][0] in 'AEIOaeio' else 'a'} {ME['role']}{' at ' + ME['company'] if ME['company'] else ''}, based in {ME['location'].split(',')[0]}."),
         ("in", "What do you build?"),
         ("out", "Practical, reliable web apps — from responsive UI and reusable components to REST APIs, auth and databases."),
         ("in", "Tech you reach for?"),
@@ -965,7 +1029,9 @@ def stats_card(st):
     num = f"{st['commits']:,}"
     size = min(108, 108 * 290 / tw("b5", num, 108, -5))
     body += label(34, 176, num, round(size, 1), TEXT, 500, ls=-.046 * size)
-    body += label(36, 220, "commits in the last 12 months" if st.get("yearly") else "commits", 16)
+    what = ("public commits, all time" if not st.get("yearly") else "commits + private work, last 12 months" if st.get("private")
+            else "commits in the last 12 months")
+    body += label(36, 220, what, 16)
     for k, (v, lab, ic, c) in enumerate([(st["prs"], "pull requests", "pr", VIOLET), (st["stars"], "stars", "star", GOLD)]):
         y = 291 + k * 41
         n = f"{v:,}"
@@ -1030,8 +1096,11 @@ def streak_card(st):
     body += label(130, 122, num, 104, TEXT, 500, ls=-5)
     x = 130 + tw("b5", num, 104, -5) + 16
     body += label(x, 92, "Current Streak", 19, fire, 700) + label(x, 116, f"days, {span(cs, ce)}" if cur > 1 else f"day, {when(cs)}" if cur else "start one today", 15.5)
-    # the two totals
-    for x, ic, c, v, lab, sub in [(520, "pulse", CYAN, f"{st['total']:,}", "Total Contributions", f"since {when(days[0][0])}"),
+    # the two totals (an old cache has no lifetime figure, so fall back to the last 12 months)
+    first = st.get("first")
+    total, since = ((st["lifetime"], f"lifetime, since {when(first)} {first[:4]}") if first
+                    else (st["total"], "in the last 12 months"))
+    for x, ic, c, v, lab, sub in [(520, "pulse", CYAN, f"{total:,}", "Total Contributions", since),
                                   (772, "trophy", GOLD, str(longest), "Longest Streak", f"days, {span(ls, le)}")]:
         body += (line_icon(ic, x, 52, 24, c) + label(x + 36, 75, v, 40, TEXT, 500, ls=-1.6)
                  + label(x + 37, 101, lab, 16, TEXT, 700) + label(x + 37, 123, sub, 15))
@@ -1307,7 +1376,7 @@ def achievements(achs, sample):
 # ─────────── 10 · RIGHT NOW: the stack as a running system ───────────
 def coding(st):
     W, H = 1012, 368
-    body = tile(W, H, "Right Now", "bolt", GOLD, x=40) + label(W - 40, 49, "Full stack at Selorax", 16.5, SOFT, 500, "end")
+    body = tile(W, H, "Right Now", "bolt", GOLD, x=40) + label(W - 40, 49, f"Full stack at {ME['company']}" if ME["company"] else ME["role"], 16.5, SOFT, 500, "end")
 
     def wire(x, y, w, c, delay):
         return (f'<path d="M{x} {y}h{w}" stroke="{c}" stroke-opacity=".55" stroke-width="2"/>'
@@ -1392,6 +1461,10 @@ REPOS = [
     ("Maya", "Voice-first AI desktop companion — live voice calls, screen share, desktop automation, Bangla fluent.",
      ["tauri", "javascript", "googlegemini", "ollama"], VIOLET, "#140F22", art_voice),
 ]
+# GitHub's descriptions when the texts above were written: once one is edited on GitHub, the card follows GitHub
+WRITTEN_FOR = {"Alora": "Alora — Intelligent conversations for modern business.", "Tale-Forge": "Tale Forge — Personal Storytelling AI", "Maya": "",
+               "Employee-Management-System": "Employee Management System for efficient employee records, HR operations, and workforce management."}
+TOPICS = {"nextjs": "nextdotjs", "next-js": "nextdotjs", "postgres": "postgresql", "tailwind": "tailwindcss", "gemini": "googlegemini"}  # topic → icon
 TECH = {  # label, and a lighter logo colour where the brand one is too dark on this background
     "nextdotjs": ("Next.js", None), "postgresql": ("PostgreSQL", "#7C9BE8"), "tailwindcss": ("Tailwind", None), "claude": ("Claude", None),
     "fastapi": ("FastAPI", None), "docker": ("Docker", "#6E9BFF"), "prisma": ("Prisma", "#9AA8FF"), "firebase": ("Firebase", "#FF8A3D"),
@@ -1408,6 +1481,12 @@ def repos():
            ".voice{transform-box:fill-box;transform-origin:center;animation:voice 2.3s ease-in-out infinite}@keyframes voice{50%{transform:scaleY(.55)}}"
            ".nudge{animation:nudge 2.6s ease-in-out infinite}@keyframes nudge{30%{transform:translate(3px,-3px)}60%{transform:none}}")
     for i, (name, desc, ics, col, bg, art) in enumerate(REPOS):
+        now, topics = ME["repos"].get(name, ("", []))
+        if now and now != WRITTEN_FOR.get(name):
+            desc = now
+        tagged = list(dict.fromkeys(s for s in (TOPICS.get(t, t) for t in topics) if s in TECH))
+        if len(tagged) > 1:  # topics set on the repo decide the tech row
+            ics = tagged[:4]
         body = (tile(W, H) + f'<path d="M121 1H9A8 8 0 0 0 1 9V{H - 9}A8 8 0 0 0 9 {H - 1}H121Z" fill="{bg}"/><path d="M121.5 1V{H - 1}" stroke="{EDGE}"/>'
                 + art(col, bg) + label(X, 38, name, 21, TEXT, 700, ls=-.5)
                 + f'<g class="nudge">{line_icon("arrow", W - 35, 22, 18, col, 2.2)}</g>')
@@ -1456,6 +1535,7 @@ def connect():
 
 if __name__ == "__main__":
     print("rendering →", OUT)
+    load_profile()
     st = load_stats()
     achs, asample = load_achievements()
     av = header(st)
